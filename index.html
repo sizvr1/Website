@@ -1,0 +1,3146 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth"><head><base href="https://1567874547-atari-embeds.googleusercontent.com/embeds/b7d7fb95bf528d1f5c39aace1dd829b8/inner-frame-minified.html?jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.en.smUXTMp7CeY.O%2Fd%3D1%2Frs%3DAHpOoo_-UMASGI-dbLvJPxfO6N46l3l46A%2Fm%3D__features__" target="_blank">
+      <script>
+        (function() {
+          if (window.__atariInitRender) {
+            window.__atariInitRender(false);
+            return;
+          }
+          var isLiquid = false;
+          var guardsInstalled = false;
+          var LOCAL_DOWNLOAD_URL_RE = /^(?:blob|data):/i;
+          var PROTOCOL_RELATIVE_RE = /^[\/\\]{2}/;
+          var FORBIDDEN_TAG_RE = /^(?:iframe|frame|object|embed)$/i;
+          var XLINK_NS = 'http://www.w3.org/1999/xlink';
+          var origPreventDefault = Event.prototype.preventDefault;
+          var origStopPropagation = Event.prototype.stopPropagation;
+          var origStopImmediatePropagation =
+              Event.prototype.stopImmediatePropagation;
+          var origAddEventListener = EventTarget.prototype.addEventListener;
+          var origRemoveEventListener =
+              EventTarget.prototype.removeEventListener;
+          var origWindowStop = window.stop ? window.stop.bind(window) : null;
+          var origElementRemove = Element.prototype.remove;
+          var origGetAttribute = Element.prototype.getAttribute;
+          var origGetAttributeNS = Element.prototype.getAttributeNS;
+          var origHasAttribute = Element.prototype.hasAttribute;
+          var origHasAttributeNS = Element.prototype.hasAttributeNS;
+          var origSetAttribute = Element.prototype.setAttribute;
+          var origSetAttributeNS = Element.prototype.setAttributeNS;
+          var origSetAttributeNode = Element.prototype.setAttributeNode;
+          var origSetAttributeNodeNS = Element.prototype.setAttributeNodeNS;
+          var origRemoveAttribute = Element.prototype.removeAttribute;
+          var origRemoveAttributeNS = Element.prototype.removeAttributeNS;
+          var origComposedPath = Event.prototype.composedPath;
+          var origCreateElement = Document.prototype.createElement;
+          var origCreateElementNS = Document.prototype.createElementNS;
+          var validatingEvents =
+              typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+          var activeDeferredListeners = null;
+          var inProgrammaticClick = 0;
+
+          function isLinkElement(el) {
+            var tag = el && el.tagName && el.tagName.toLowerCase();
+            return tag === 'a' || tag === 'area';
+          }
+
+          function hasLinkHref(link) {
+            return origHasAttribute.call(link, 'href') ||
+                origHasAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns the href of an HTML or SVG link, which may only have the
+          // legacy xlink:href attribute.
+          function getLinkHref(link) {
+            return origGetAttribute.call(link, 'href') ||
+                origGetAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          function removeLinkHref(link) {
+            origRemoveAttribute.call(link, 'href');
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns whether the link downloads a file that the app created,
+          // which doesn't send data to other sites.
+          function isLocalDownloadLink(link, href) {
+            return origHasAttribute.call(link, 'download') &&
+                LOCAL_DOWNLOAD_URL_RE.test(href);
+          }
+
+          function isRefreshValue(val) {
+            return String(val || '').trim().toLowerCase() === 'refresh';
+          }
+
+          function purgeMetaRefresh(root) {
+            if (!root || !root.querySelectorAll) return;
+            var metas = root.querySelectorAll('meta[http-equiv]');
+            for (var i = 0; i < metas.length; i++) {
+              if (isRefreshValue(
+                  origGetAttribute.call(metas[i], 'http-equiv'))) {
+                origElementRemove.call(metas[i]);
+              }
+            }
+            var frames = root.querySelectorAll('iframe, frame, object, embed');
+            for (var j = 0; j < frames.length; j++) {
+              origElementRemove.call(frames[j]);
+            }
+          }
+
+          function getParentOrHost(node) {
+            if (!node) return null;
+            if (node.parentElement) return node.parentElement;
+            var parent = node.parentNode;
+            return parent && parent.host ? parent.host : null;
+          }
+
+          function findLinkFromNode(startNode, requireHref) {
+            var el = startNode;
+            while (el && el !== document) {
+              if (isLinkElement(el) && (!requireHref || hasLinkHref(el))) {
+                return el;
+              }
+              el = getParentOrHost(el);
+            }
+            return null;
+          }
+
+          function findLinkFromEvent(e) {
+            if (origComposedPath) {
+              try {
+                var path = origComposedPath.call(e);
+                for (var i = 0; i < path.length; i++) {
+                  var node = path[i];
+                  if (isLinkElement(node) && hasLinkHref(node)) {
+                    return node;
+                  }
+                }
+              } catch (err) {}
+            }
+            return findLinkFromNode(e.target, true);
+          }
+
+          // Keeps the app from opening popups, navigating its frame, and
+          // adding meta refresh tags. document.open() keeps the window, its
+          // prototypes, and the document, so these are installed once per
+          // frame rather than on every render.
+          function installNavigationGuards() {
+            try {
+              Object.defineProperty(window, 'open', {
+                value: function() {
+                  return null;
+                },
+                writable: false,
+                configurable: false
+              });
+            } catch (err) {
+              window.open = function() {
+                return null;
+              };
+            }
+            if (window.navigation && window.navigation.addEventListener) {
+              origAddEventListener.call(
+                  window.navigation, 'navigate', function(e) {
+                    if (!e.cancelable || e.destination.sameDocument) return;
+                    if (e.downloadRequest !== null &&
+                        LOCAL_DOWNLOAD_URL_RE.test(e.destination.url)) {
+                      return;
+                    }
+                    origPreventDefault.call(e);
+                  }, true);
+            }
+            var iframeWinDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentWindow');
+            if (iframeWinDesc && iframeWinDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentWindow', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            var iframeDocDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentDocument');
+            if (iframeDocDesc && iframeDocDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentDocument', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            Document.prototype.createElement = function(tagName, options) {
+              if (FORBIDDEN_TAG_RE.test(String(tagName || ''))) {
+                return origCreateElement.call(this, 'div', options);
+              }
+              return origCreateElement.apply(this, arguments);
+            };
+            if (origCreateElementNS) {
+              Document.prototype.createElementNS = function(ns, qName, opts) {
+                var local = String(qName || '').split(':').pop();
+                if (FORBIDDEN_TAG_RE.test(local)) {
+                  return origCreateElement.call(this, 'div');
+                }
+                return origCreateElementNS.apply(this, arguments);
+              };
+            }
+            var origClick = HTMLElement.prototype.click;
+            HTMLElement.prototype.click = function() {
+              var link = findLinkFromNode(this, true);
+              if (link) {
+                var clickHref = (getLinkHref(link) || '').trim();
+                if (!clickHref.startsWith('#') &&
+                    !isLocalDownloadLink(link, clickHref)) {
+                  return;
+                }
+              }
+              inProgrammaticClick++;
+              try {
+                return origClick.apply(this, arguments);
+              } finally {
+                inProgrammaticClick--;
+              }
+            };
+            function isMetaRefreshAttr(el, name, value) {
+              return el && el.tagName &&
+                  el.tagName.toLowerCase() === 'meta' &&
+                  String(name || '').trim().toLowerCase() === 'http-equiv' &&
+                  isRefreshValue(value);
+            }
+            function validateIfActiveLink(el) {
+              if (!activeDeferredListeners || !isLinkElement(el) ||
+                  !hasLinkHref(el)) {
+                return;
+              }
+              var curHref = (getLinkHref(el) || '').trim();
+              if (!curHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    activeDeferredListeners.event, el, curHref,
+                    activeDeferredListeners.programmatic);
+              }
+            }
+            Element.prototype.setAttribute = function(name, value) {
+              if (isMetaRefreshAttr(this, name, value)) {
+                origElementRemove.call(this);
+                return;
+              }
+              var res = origSetAttribute.apply(this, arguments);
+              if (String(name || '').toLowerCase() === 'href') {
+                validateIfActiveLink(this);
+              }
+              return res;
+            };
+            if (origSetAttributeNS) {
+              Element.prototype.setAttributeNS = function(ns, name, value) {
+                var local = String(name || '');
+                if (local.includes(':')) local = local.split(':').pop();
+                if (isMetaRefreshAttr(this, local, value)) {
+                  origElementRemove.call(this);
+                  return;
+                }
+                var res = origSetAttributeNS.apply(this, arguments);
+                if (local.toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNode) {
+              Element.prototype.setAttributeNode = function(attr) {
+                if (attr && isMetaRefreshAttr(this, attr.name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNode.apply(this, arguments);
+                if (attr && String(attr.name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNodeNS) {
+              Element.prototype.setAttributeNodeNS = function(attr) {
+                var name = attr && (attr.localName || attr.name);
+                if (attr && isMetaRefreshAttr(this, name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNodeNS.apply(this, arguments);
+                if (String(name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            function wrapHrefSetter(ctor) {
+              if (!ctor || !ctor.prototype) return;
+              var hrefDesc = Object.getOwnPropertyDescriptor(
+                  ctor.prototype, 'href');
+              if (hrefDesc && hrefDesc.set) {
+                Object.defineProperty(ctor.prototype, 'href', {
+                  get: hrefDesc.get,
+                  set: function(value) {
+                    hrefDesc.set.call(this, value);
+                    validateIfActiveLink(this);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            if (typeof HTMLAnchorElement !== 'undefined') {
+              wrapHrefSetter(HTMLAnchorElement);
+            }
+            if (typeof HTMLAreaElement !== 'undefined') {
+              wrapHrefSetter(HTMLAreaElement);
+            }
+            if (typeof HTMLMetaElement !== 'undefined') {
+              var desc = Object.getOwnPropertyDescriptor(
+                  HTMLMetaElement.prototype, 'httpEquiv');
+              if (desc && desc.set) {
+                Object.defineProperty(HTMLMetaElement.prototype, 'httpEquiv', {
+                  get: desc.get,
+                  set: function(value) {
+                    if (isRefreshValue(value)) {
+                      origElementRemove.call(this);
+                      return;
+                    }
+                    desc.set.call(this, value);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            Event.prototype.stopPropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopPropagation.apply(this, arguments);
+            };
+            Event.prototype.stopImmediatePropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopImmediatePropagation.apply(this, arguments);
+            };
+            var cancelBubbleDesc = Object.getOwnPropertyDescriptor(
+                Event.prototype, 'cancelBubble');
+            if (cancelBubbleDesc && cancelBubbleDesc.set) {
+              Object.defineProperty(Event.prototype, 'cancelBubble', {
+                get: cancelBubbleDesc.get,
+                set: function(val) {
+                  if (val && validatingEvents && validatingEvents.has(this)) {
+                    return;
+                  }
+                  cancelBubbleDesc.set.call(this, val);
+                },
+                configurable: true,
+                enumerable: true
+              });
+            }
+            function wrapAddEventListener(origFn) {
+              return function(type, listener, options) {
+                var res = origFn.apply(this, arguments);
+                if (activeDeferredListeners &&
+                    type === activeDeferredListeners.type) {
+                  origRemoveEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                  origAddEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                }
+                return res;
+              };
+            }
+            var origWinAdd = window.addEventListener || origAddEventListener;
+            EventTarget.prototype.addEventListener =
+                wrapAddEventListener(origAddEventListener);
+            if (typeof Window !== 'undefined' && Window.prototype) {
+              try {
+                Window.prototype.addEventListener =
+                    wrapAddEventListener(origWinAdd);
+              } catch (err) {}
+            }
+            try {
+              window.addEventListener = wrapAddEventListener(origWinAdd);
+            } catch (err) {}
+            function observeMutations(target) {
+              if (!target || typeof MutationObserver === 'undefined') return;
+              new MutationObserver(function(mutations) {
+                if (activeDeferredListeners) {
+                  for (var i = 0; i < mutations.length; i++) {
+                    var m = mutations[i];
+                    if (m.type === 'attributes' &&
+                        isLinkElement(m.target) &&
+                        hasLinkHref(m.target)) {
+                      var mHref = (getLinkHref(m.target) || '').trim();
+                      if (!mHref.startsWith('#')) {
+                        handleLiquidExternalLink(
+                            activeDeferredListeners.event, m.target, mHref,
+                            activeDeferredListeners.programmatic);
+                      }
+                    }
+                  }
+                }
+                purgeMetaRefresh(target);
+              }).observe(target, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['http-equiv', 'href']
+              });
+            }
+            observeMutations(document);
+            if (Element.prototype.attachShadow) {
+              var origAttachShadow = Element.prototype.attachShadow;
+              Element.prototype.attachShadow = function() {
+                var sr = origAttachShadow.apply(this, arguments);
+                observeMutations(sr);
+                return sr;
+              };
+            }
+          }
+
+          // Returns the URL of an absolute or protocol-relative href, or null.
+          function parseAbsoluteUrl(href) {
+            var candidate =
+                PROTOCOL_RELATIVE_RE.test(href) ? 'https:' + href : href;
+            try {
+              return new URL(candidate);
+            } catch (err) {
+              return null;
+            }
+          }
+
+          // Opens the link in a new tab through the Google redirector, which
+          // warns users before they leave for another site.
+          function routeThroughRedirector(link, url) {
+            var redirectUrl = url.href;
+            if (url.origin !== 'https://www.google.com' ||
+                url.pathname !== '/url' ||
+                !url.searchParams.has('q')) {
+              redirectUrl = 'https://www.google.com/url?q=' +
+                  encodeURIComponent(url.href);
+            }
+            origSetAttribute.call(link, 'href', redirectUrl);
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+            origSetAttribute.call(link, 'target', '_blank');
+            origSetAttribute.call(link, 'rel', 'noopener noreferrer');
+          }
+
+          // Lets Liquid App links open web pages only through the redirector,
+          // and blocks links with other protocols, such as javascript:.
+          // Context menu events rewrite or remove the link attribute so that
+          // "Open link in new tab" also goes through the redirector or is
+          // disabled.
+          function handleLiquidExternalLink(e, link, href, programmatic) {
+            if (isLocalDownloadLink(link, href)) return;
+            if (programmatic || inProgrammaticClick > 0) {
+              removeLinkHref(link);
+              origPreventDefault.call(e);
+              origStopPropagation.call(e);
+              return;
+            }
+            var url = parseAbsoluteUrl(href);
+            var protocol = url ? url.protocol : '';
+            if (protocol === 'http:' || protocol === 'https:') {
+              routeThroughRedirector(link, url);
+            } else if (protocol !== 'mailto:' && protocol !== 'tel:') {
+              if (e.type === 'contextmenu') {
+                removeLinkHref(link);
+              } else {
+                origPreventDefault.call(e);
+                origStopPropagation.call(e);
+              }
+            }
+          }
+
+          function validateLiquidLinkAfterBubble(e, anchor, programmatic) {
+            if (validatingEvents) {
+              validatingEvents.add(e);
+            }
+            var state = {
+              type: e.type,
+              fn: onBubble,
+              event: e,
+              programmatic: programmatic
+            };
+            activeDeferredListeners = state;
+            function checkTarget(ev) {
+              var targetLink = anchor || findLinkFromEvent(ev);
+              if (!targetLink || !hasLinkHref(targetLink)) return;
+              var latestHref = (getLinkHref(targetLink) || '').trim();
+              if (!latestHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    ev, targetLink, latestHref, programmatic);
+              }
+            }
+            Promise.resolve().then(function() {
+              checkTarget(e);
+              if (activeDeferredListeners === state) {
+                activeDeferredListeners = null;
+              }
+            });
+            function onBubble(ev) {
+              origRemoveEventListener.call(window, ev.type, onBubble, false);
+              checkTarget(ev);
+            }
+            origAddEventListener.call(window, e.type, onBubble, false);
+          }
+
+          function handleLinkClick(e) {
+            var programmatic = inProgrammaticClick > 0;
+            // Find the nearest ancestor link (handles nested icons, spans,
+            // svgs, and shadow DOM).
+            var anchor = findLinkFromEvent(e);
+            if (!anchor) {
+              if (isLiquid) {
+                validateLiquidLinkAfterBubble(e, null, programmatic);
+              }
+              return;
+            }
+
+            if (isLiquid) {
+              validateLiquidLinkAfterBubble(e, anchor, programmatic);
+            }
+            var href = (getLinkHref(anchor) || '').trim();
+            if (!href.startsWith('#')) {
+              if (isLiquid) {
+                handleLiquidExternalLink(e, anchor, href, programmatic);
+              }
+              return;
+            }
+            if (e.type === 'contextmenu') return;
+
+            // Prevent default <base target="_blank"> navigation to a new blank tab.
+            origPreventDefault.call(e);
+            if (!isLiquid) {
+              origStopPropagation.call(e);
+            }
+
+            // Handle empty anchor or top anchor.
+            if (href === '#' || href === '#top') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+
+            // Resolve target element by id, falling back to legacy name attribute.
+            var targetId = href.slice(1);
+            try {
+              targetId = decodeURIComponent(targetId);
+            } catch (err) {}
+
+            var targetEl = document.getElementById(targetId);
+            if (!targetEl) {
+              try {
+                var escaped = window.CSS && CSS.escape ? CSS.escape(targetId) : targetId.replace(/["\\]/g, '\\$&');
+                targetEl = document.querySelector('[name="' + escaped + '"]');
+              } catch (err) {}
+            }
+
+            // Smoothly scroll to the target within the embed and update URL hash history.
+            if (targetEl) {
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              if (window.history && window.history.pushState) {
+                window.history.pushState(null, '', href);
+              }
+            }
+          }
+
+          function initRender(nextIsLiquid) {
+            isLiquid = isLiquid || !!nextIsLiquid;
+            if (isLiquid) {
+              if (!guardsInstalled) {
+                guardsInstalled = true;
+                installNavigationGuards();
+              } else {
+                try {
+                  window.addEventListener =
+                      EventTarget.prototype.addEventListener;
+                } catch (err) {}
+              }
+              // document.open() removes the window's listeners, so this is
+              // added on every render.
+              origAddEventListener.call(window, 'beforeunload', function(e) {
+                origPreventDefault.call(e);
+                if (origWindowStop) {
+                  origWindowStop();
+                }
+              }, true);
+              purgeMetaRefresh(document);
+            }
+            // Listen during capturing phase to preempt <base target="_blank">.
+            origAddEventListener.call(
+                document, 'click', handleLinkClick, true);
+            if (isLiquid) {
+              origAddEventListener.call(
+                  document, 'auxclick', handleLinkClick, true);
+              origAddEventListener.call(
+                  document, 'contextmenu', handleLinkClick, true);
+            }
+          }
+
+          try {
+            Object.defineProperty(window, '__atariInitRender', {
+              value: initRender,
+              writable: false,
+              configurable: false
+            });
+          } catch (err) {
+            window.__atariInitRender = initRender;
+          }
+          initRender(false);
+        })();
+      </script>
+    
+
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tabletop Lens Distortion Calibrator | Project 03 • Computer Vision</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- MathJax for Mathematical Formulas -->
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script id="MathJax-script" async="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#040b16',
+              900: '#0a1628',
+              800: '#102342',
+              700: '#183563',
+            },
+            electric: {
+              400: '#38bdf8',
+              500: '#0ea5e9',
+              600: '#0284c7',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom slider styling for crisp scientific instruments */
+    input[type="range"].lab-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #cbd5e1;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].lab-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #0284c7;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.45);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"].lab-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #0ea5e9;
+    }
+    input[type="range"].lab-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #0284c7;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.45);
+      cursor: pointer;
+    }
+
+    /* Subtle grid background for scientific hero */
+    .cv-grid-bg {
+      background-image: 
+        linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* Print styles for the Printable Checkerboard Modal */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printable-checkerboard-area, #printable-checkerboard-area * {
+        visibility: visible;
+      }
+      #printable-checkerboard-area {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background: white !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+    }
+  </style>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:Inter, sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:JetBrains Mono, monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0px}.bottom-3{bottom:0.75rem}.bottom-5{bottom:1.25rem}.left-1\/2{left:50%}.left-3{left:0.75rem}.right-3{right:0.75rem}.right-5{right:1.25rem}.top-3{top:0.75rem}.z-50{z-index:50}.mx-auto{margin-left:auto;margin-right:auto}.my-6{margin-top:1.5rem;margin-bottom:1.5rem}.mb-0\.5{margin-bottom:0.125rem}.mb-1{margin-bottom:0.25rem}.mb-1\.5{margin-bottom:0.375rem}.mb-3{margin-bottom:0.75rem}.mb-6{margin-bottom:1.5rem}.mr-1{margin-right:0.25rem}.mr-1\.5{margin-right:0.375rem}.mt-0\.5{margin-top:0.125rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.block{display:block}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.aspect-\[10\/7\]{aspect-ratio:10/7}.aspect-\[16\/10\]{aspect-ratio:16/10}.h-2{height:0.5rem}.h-4{height:1rem}.h-6{height:1.5rem}.h-8{height:2rem}.h-9{height:2.25rem}.h-full{height:100%}.h-10{height:2.5rem}.max-h-96{max-height:24rem}.max-h-\[92vh\]{max-height:92vh}.w-2{width:0.5rem}.w-4{width:1rem}.w-6{width:1.5rem}.w-8{width:2rem}.w-9{width:2.25rem}.w-\[280px\]{width:280px}.w-full{width:100%}.w-10{width:2.5rem}.min-w-0{min-width:0px}.max-w-2xl{max-width:42rem}.max-w-3xl{max-width:48rem}.max-w-7xl{max-width:80rem}.max-w-md{max-width:28rem}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.-translate-x-1\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.transform{transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite}.cursor-pointer{cursor:pointer}.touch-none{touch-action:none}.select-none{-webkit-user-select:none;user-select:none}.select-all{-webkit-user-select:all;user-select:all}.scroll-mt-6{scroll-margin-top:1.5rem}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.grid-cols-10{grid-template-columns:repeat(10, minmax(0, 1fr))}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-center{align-items:center}.items-baseline{align-items:baseline}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:0.25rem}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.gap-2\.5{gap:0.625rem}.gap-3{gap:0.75rem}.gap-4{gap:1rem}.gap-6{gap:1.5rem}.gap-8{gap:2rem}.space-y-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.375rem * var(--tw-space-y-reverse))}.space-y-12 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(3rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(3rem * var(--tw-space-y-reverse))}.space-y-2 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.5rem * var(--tw-space-y-reverse))}.space-y-2\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.625rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.625rem * var(--tw-space-y-reverse))}.space-y-3 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.75rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.75rem * var(--tw-space-y-reverse))}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem * var(--tw-space-y-reverse))}.space-y-1 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.25rem * var(--tw-space-y-reverse))}.self-start{align-self:flex-start}.overflow-auto{overflow:auto}.overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.scroll-smooth{scroll-behavior:smooth}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded{border-radius:0.25rem}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-md{border-radius:0.375rem}.rounded-xl{border-radius:0.75rem}.border{border-width:1px}.border-4{border-width:4px}.border-b{border-bottom-width:1px}.border-t{border-top-width:1px}.border-t-4{border-top-width:4px}.border-amber-300{--tw-border-opacity:1;border-color:rgb(252 211 77 / var(--tw-border-opacity, 1))}.border-amber-400\/30{border-color:rgb(251 191 36 / 0.3)}.border-emerald-400\/30{border-color:rgb(52 211 153 / 0.3)}.border-emerald-500{--tw-border-opacity:1;border-color:rgb(16 185 129 / var(--tw-border-opacity, 1))}.border-indigo-200{--tw-border-opacity:1;border-color:rgb(199 210 254 / var(--tw-border-opacity, 1))}.border-indigo-400\/30{border-color:rgb(129 140 248 / 0.3)}.border-navy-900{--tw-border-opacity:1;border-color:rgb(10 22 40 / var(--tw-border-opacity, 1))}.border-sky-200{--tw-border-opacity:1;border-color:rgb(186 230 253 / var(--tw-border-opacity, 1))}.border-sky-400\/30{border-color:rgb(56 189 248 / 0.3)}.border-sky-500{--tw-border-opacity:1;border-color:rgb(14 165 233 / var(--tw-border-opacity, 1))}.border-sky-500\/20{border-color:rgb(14 165 233 / 0.2)}.border-sky-500\/30{border-color:rgb(14 165 233 / 0.3)}.border-slate-100{--tw-border-opacity:1;border-color:rgb(241 245 249 / var(--tw-border-opacity, 1))}.border-slate-200{--tw-border-opacity:1;border-color:rgb(226 232 240 / var(--tw-border-opacity, 1))}.border-slate-200\/80{border-color:rgb(226 232 240 / 0.8)}.border-slate-300{--tw-border-opacity:1;border-color:rgb(203 213 225 / var(--tw-border-opacity, 1))}.border-slate-800{--tw-border-opacity:1;border-color:rgb(30 41 59 / var(--tw-border-opacity, 1))}.border-slate-900{--tw-border-opacity:1;border-color:rgb(15 23 42 / var(--tw-border-opacity, 1))}.border-white\/10{border-color:rgb(255 255 255 / 0.1)}.border-white\/15{border-color:rgb(255 255 255 / 0.15)}.border-white\/5{border-color:rgb(255 255 255 / 0.05)}.border-amber-400{--tw-border-opacity:1;border-color:rgb(251 191 36 / var(--tw-border-opacity, 1))}.border-emerald-200{--tw-border-opacity:1;border-color:rgb(167 243 208 / var(--tw-border-opacity, 1))}.border-emerald-300{--tw-border-opacity:1;border-color:rgb(110 231 183 / var(--tw-border-opacity, 1))}.border-sky-300{--tw-border-opacity:1;border-color:rgb(125 211 252 / var(--tw-border-opacity, 1))}.border-t-cyan-500{--tw-border-opacity:1;border-top-color:rgb(6 182 212 / var(--tw-border-opacity, 1))}.border-t-navy-900{--tw-border-opacity:1;border-top-color:rgb(10 22 40 / var(--tw-border-opacity, 1))}.border-t-sky-500{--tw-border-opacity:1;border-top-color:rgb(14 165 233 / var(--tw-border-opacity, 1))}.bg-amber-50{--tw-bg-opacity:1;background-color:rgb(255 251 235 / var(--tw-bg-opacity, 1))}.bg-amber-500\/10{background-color:rgb(245 158 11 / 0.1)}.bg-black\/60{background-color:rgb(0 0 0 / 0.6)}.bg-cyan-600{--tw-bg-opacity:1;background-color:rgb(8 145 178 / var(--tw-bg-opacity, 1))}.bg-emerald-400{--tw-bg-opacity:1;background-color:rgb(52 211 153 / var(--tw-bg-opacity, 1))}.bg-emerald-500{--tw-bg-opacity:1;background-color:rgb(16 185 129 / var(--tw-bg-opacity, 1))}.bg-emerald-500\/20{background-color:rgb(16 185 129 / 0.2)}.bg-emerald-500\/85{background-color:rgb(16 185 129 / 0.85)}.bg-indigo-50{--tw-bg-opacity:1;background-color:rgb(238 242 255 / var(--tw-bg-opacity, 1))}.bg-indigo-500\/20{background-color:rgb(99 102 241 / 0.2)}.bg-navy-900{--tw-bg-opacity:1;background-color:rgb(10 22 40 / var(--tw-bg-opacity, 1))}.bg-navy-900\/90{background-color:rgb(10 22 40 / 0.9)}.bg-navy-950{--tw-bg-opacity:1;background-color:rgb(4 11 22 / var(--tw-bg-opacity, 1))}.bg-navy-950\/60{background-color:rgb(4 11 22 / 0.6)}.bg-navy-950\/70{background-color:rgb(4 11 22 / 0.7)}.bg-navy-950\/80{background-color:rgb(4 11 22 / 0.8)}.bg-navy-950\/90{background-color:rgb(4 11 22 / 0.9)}.bg-rose-500\/20{background-color:rgb(244 63 94 / 0.2)}.bg-rose-500\/85{background-color:rgb(244 63 94 / 0.85)}.bg-sky-50{--tw-bg-opacity:1;background-color:rgb(240 249 255 / var(--tw-bg-opacity, 1))}.bg-sky-500{--tw-bg-opacity:1;background-color:rgb(14 165 233 / var(--tw-bg-opacity, 1))}.bg-sky-500\/15{background-color:rgb(14 165 233 / 0.15)}.bg-sky-500\/20{background-color:rgb(14 165 233 / 0.2)}.bg-sky-600{--tw-bg-opacity:1;background-color:rgb(2 132 199 / var(--tw-bg-opacity, 1))}.bg-slate-100{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.bg-slate-200{--tw-bg-opacity:1;background-color:rgb(226 232 240 / var(--tw-bg-opacity, 1))}.bg-slate-200\/80{background-color:rgb(226 232 240 / 0.8)}.bg-slate-50{--tw-bg-opacity:1;background-color:rgb(248 250 252 / var(--tw-bg-opacity, 1))}.bg-slate-900{--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-white\/10{background-color:rgb(255 255 255 / 0.1)}.bg-white\/5{background-color:rgb(255 255 255 / 0.05)}.bg-amber-200{--tw-bg-opacity:1;background-color:rgb(253 230 138 / var(--tw-bg-opacity, 1))}.bg-amber-50\/40{background-color:rgb(255 251 235 / 0.4)}.bg-black{--tw-bg-opacity:1;background-color:rgb(0 0 0 / var(--tw-bg-opacity, 1))}.bg-emerald-100{--tw-bg-opacity:1;background-color:rgb(209 250 229 / var(--tw-bg-opacity, 1))}.bg-emerald-50\/20{background-color:rgb(236 253 245 / 0.2)}.bg-rose-500{--tw-bg-opacity:1;background-color:rgb(244 63 94 / var(--tw-bg-opacity, 1))}.bg-sky-100{--tw-bg-opacity:1;background-color:rgb(224 242 254 / var(--tw-bg-opacity, 1))}.bg-sky-400{--tw-bg-opacity:1;background-color:rgb(56 189 248 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.bg-gradient-to-r{background-image:linear-gradient(to right, var(--tw-gradient-stops))}.from-navy-900{--tw-gradient-from:#0a1628 var(--tw-gradient-from-position);--tw-gradient-to:rgb(10 22 40 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-navy-950{--tw-gradient-from:#040b16 var(--tw-gradient-from-position);--tw-gradient-to:rgb(4 11 22 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-sky-300{--tw-gradient-from:#7dd3fc var(--tw-gradient-from-position);--tw-gradient-to:rgb(125 211 252 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.via-navy-900{--tw-gradient-to:rgb(10 22 40 / 0)  var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), #0a1628 var(--tw-gradient-via-position), var(--tw-gradient-to)}.via-sky-800{--tw-gradient-to:rgb(7 89 133 / 0)  var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), #075985 var(--tw-gradient-via-position), var(--tw-gradient-to)}.to-cyan-200{--tw-gradient-to:#a5f3fc var(--tw-gradient-to-position)}.to-sky-600{--tw-gradient-to:#0284c7 var(--tw-gradient-to-position)}.to-sky-900{--tw-gradient-to:#0c4a6e var(--tw-gradient-to-position)}.bg-clip-text{-webkit-background-clip:text;background-clip:text}.p-1{padding:0.25rem}.p-2{padding:0.5rem}.p-2\.5{padding:0.625rem}.p-3{padding:0.75rem}.p-3\.5{padding:0.875rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.p-6{padding:1.5rem}.px-1{padding-left:0.25rem;padding-right:0.25rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-3\.5{padding-left:0.875rem;padding-right:0.875rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.py-3\.5{padding-top:0.875rem;padding-bottom:0.875rem}.py-4{padding-top:1rem;padding-bottom:1rem}.py-8{padding-top:2rem;padding-bottom:2rem}.px-1\.5{padding-left:0.375rem;padding-right:0.375rem}.pb-3{padding-bottom:0.75rem}.pb-6{padding-bottom:1.5rem}.pb-8{padding-bottom:2rem}.pt-1{padding-top:0.25rem}.pt-2{padding-top:0.5rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.font-mono{font-family:JetBrains Mono, monospace}.font-sans{font-family:Inter, sans-serif}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-medium{font-weight:500}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-relaxed{line-height:1.625}.leading-snug{line-height:1.375}.leading-tight{line-height:1.25}.tracking-tight{letter-spacing:-0.025em}.tracking-wide{letter-spacing:0.025em}.tracking-wider{letter-spacing:0.05em}.text-amber-100{--tw-text-opacity:1;color:rgb(254 243 199 / var(--tw-text-opacity, 1))}.text-amber-300{--tw-text-opacity:1;color:rgb(252 211 77 / var(--tw-text-opacity, 1))}.text-amber-400{--tw-text-opacity:1;color:rgb(251 191 36 / var(--tw-text-opacity, 1))}.text-amber-500{--tw-text-opacity:1;color:rgb(245 158 11 / var(--tw-text-opacity, 1))}.text-amber-900{--tw-text-opacity:1;color:rgb(120 53 15 / var(--tw-text-opacity, 1))}.text-cyan-300{--tw-text-opacity:1;color:rgb(103 232 249 / var(--tw-text-opacity, 1))}.text-emerald-300{--tw-text-opacity:1;color:rgb(110 231 183 / var(--tw-text-opacity, 1))}.text-emerald-400{--tw-text-opacity:1;color:rgb(52 211 153 / var(--tw-text-opacity, 1))}.text-emerald-600{--tw-text-opacity:1;color:rgb(5 150 105 / var(--tw-text-opacity, 1))}.text-indigo-200{--tw-text-opacity:1;color:rgb(199 210 254 / var(--tw-text-opacity, 1))}.text-indigo-700{--tw-text-opacity:1;color:rgb(67 56 202 / var(--tw-text-opacity, 1))}.text-navy-900{--tw-text-opacity:1;color:rgb(10 22 40 / var(--tw-text-opacity, 1))}.text-navy-950{--tw-text-opacity:1;color:rgb(4 11 22 / var(--tw-text-opacity, 1))}.text-rose-300{--tw-text-opacity:1;color:rgb(253 164 175 / var(--tw-text-opacity, 1))}.text-rose-400{--tw-text-opacity:1;color:rgb(251 113 133 / var(--tw-text-opacity, 1))}.text-rose-600{--tw-text-opacity:1;color:rgb(225 29 72 / var(--tw-text-opacity, 1))}.text-sky-200{--tw-text-opacity:1;color:rgb(186 230 253 / var(--tw-text-opacity, 1))}.text-sky-300{--tw-text-opacity:1;color:rgb(125 211 252 / var(--tw-text-opacity, 1))}.text-sky-400{--tw-text-opacity:1;color:rgb(56 189 248 / var(--tw-text-opacity, 1))}.text-sky-500{--tw-text-opacity:1;color:rgb(14 165 233 / var(--tw-text-opacity, 1))}.text-sky-600{--tw-text-opacity:1;color:rgb(2 132 199 / var(--tw-text-opacity, 1))}.text-sky-700{--tw-text-opacity:1;color:rgb(3 105 161 / var(--tw-text-opacity, 1))}.text-sky-800{--tw-text-opacity:1;color:rgb(7 89 133 / var(--tw-text-opacity, 1))}.text-slate-100{--tw-text-opacity:1;color:rgb(241 245 249 / var(--tw-text-opacity, 1))}.text-slate-200{--tw-text-opacity:1;color:rgb(226 232 240 / var(--tw-text-opacity, 1))}.text-slate-300{--tw-text-opacity:1;color:rgb(203 213 225 / var(--tw-text-opacity, 1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.text-slate-500{--tw-text-opacity:1;color:rgb(100 116 139 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-700{--tw-text-opacity:1;color:rgb(51 65 85 / var(--tw-text-opacity, 1))}.text-slate-800{--tw-text-opacity:1;color:rgb(30 41 59 / var(--tw-text-opacity, 1))}.text-slate-900{--tw-text-opacity:1;color:rgb(15 23 42 / var(--tw-text-opacity, 1))}.text-transparent{color:transparent}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-emerald-800{--tw-text-opacity:1;color:rgb(6 95 70 / var(--tw-text-opacity, 1))}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.accent-sky-600{accent-color:#0284c7}.shadow{--tw-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color), 0 1px 2px -1px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-inner{--tw-shadow:inset 0 2px 4px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:inset 0 2px 4px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-md{--tw-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-xl{--tw-shadow:0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 20px 25px -5px var(--tw-shadow-color), 0 8px 10px -6px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-emerald-500\/20{--tw-shadow-color:rgb(16 185 129 / 0.2);--tw-shadow:var(--tw-shadow-colored)}.shadow-sky-500\/20{--tw-shadow-color:rgb(14 165 233 / 0.2);--tw-shadow:var(--tw-shadow-colored)}.shadow-sky-600\/20{--tw-shadow-color:rgb(2 132 199 / 0.2);--tw-shadow:var(--tw-shadow-colored)}.backdrop-blur-md{--tw-backdrop-blur:blur(12px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-sm{--tw-backdrop-blur:blur(4px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-transform{transition-property:transform;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-200{transition-duration:200ms}.duration-300{transition-duration:300ms}.selection\:bg-sky-500 *::selection{--tw-bg-opacity:1;background-color:rgb(14 165 233 / var(--tw-bg-opacity, 1))}.selection\:text-white *::selection{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.selection\:bg-sky-500::selection{--tw-bg-opacity:1;background-color:rgb(14 165 233 / var(--tw-bg-opacity, 1))}.selection\:text-white::selection{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.hover\:bg-emerald-400:hover{--tw-bg-opacity:1;background-color:rgb(52 211 153 / var(--tw-bg-opacity, 1))}.hover\:bg-indigo-500\/30:hover{background-color:rgb(99 102 241 / 0.3)}.hover\:bg-rose-500\/30:hover{background-color:rgb(244 63 94 / 0.3)}.hover\:bg-sky-100:hover{--tw-bg-opacity:1;background-color:rgb(224 242 254 / var(--tw-bg-opacity, 1))}.hover\:bg-sky-400:hover{--tw-bg-opacity:1;background-color:rgb(56 189 248 / var(--tw-bg-opacity, 1))}.hover\:bg-sky-50:hover{--tw-bg-opacity:1;background-color:rgb(240 249 255 / var(--tw-bg-opacity, 1))}.hover\:bg-sky-500:hover{--tw-bg-opacity:1;background-color:rgb(14 165 233 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-100:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-300:hover{--tw-bg-opacity:1;background-color:rgb(203 213 225 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-50:hover{--tw-bg-opacity:1;background-color:rgb(248 250 252 / var(--tw-bg-opacity, 1))}.hover\:bg-white\/20:hover{background-color:rgb(255 255 255 / 0.2)}.hover\:from-navy-800:hover{--tw-gradient-from:#102342 var(--tw-gradient-from-position);--tw-gradient-to:rgb(16 35 66 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.hover\:to-sky-500:hover{--tw-gradient-to:#0ea5e9 var(--tw-gradient-to-position)}.hover\:text-sky-600:hover{--tw-text-opacity:1;color:rgb(2 132 199 / var(--tw-text-opacity, 1))}.hover\:text-slate-900:hover{--tw-text-opacity:1;color:rgb(15 23 42 / var(--tw-text-opacity, 1))}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.hover\:underline:hover{-webkit-text-decoration-line:underline;text-decoration-line:underline}.hover\:shadow-md:hover{--tw-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.active\:scale-\[0\.99\]:active{--tw-scale-x:0.99;--tw-scale-y:0.99;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@media (min-width: 640px){.sm\:aspect-\[16\/9\]{aspect-ratio:16/9}.sm\:w-\[460px\]{width:460px}.sm\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.sm\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.sm\:grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}.sm\:flex-row{flex-direction:row}.sm\:items-end{align-items:flex-end}.sm\:items-center{align-items:center}.sm\:self-auto{align-self:auto}.sm\:p-6{padding:1.5rem}.sm\:p-8{padding:2rem}.sm\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\:py-10{padding-top:2.5rem;padding-bottom:2.5rem}.sm\:py-12{padding-top:3rem;padding-bottom:3rem}.sm\:text-2xl{font-size:1.5rem;line-height:2rem}.sm\:text-3xl{font-size:1.875rem;line-height:2.25rem}.sm\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}.sm\:text-sm{font-size:0.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}}@media (min-width: 768px){.md\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.md\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}}@media (min-width: 1024px){.lg\:col-span-4{grid-column:span 4 / span 4}.lg\:col-span-5{grid-column:span 5 / span 5}.lg\:col-span-7{grid-column:span 7 / span 7}.lg\:col-span-8{grid-column:span 8 / span 8}.lg\:grid-cols-12{grid-template-columns:repeat(12, minmax(0, 1fr))}.lg\:flex-row{flex-direction:row}.lg\:items-center{align-items:center}.lg\:px-8{padding-left:2rem;padding-right:2rem}.lg\:text-5xl{font-size:3rem;line-height:1}}</style><style type="text/css">.CtxtMenu_InfoClose {  top:.2em; right:.2em;}
+.CtxtMenu_InfoContent {  overflow:auto; text-align:left; font-size:80%;  padding:.4em .6em; border:1px inset; margin:1em 0px;  max-height:20em; max-width:30em; background-color:#EEEEEE;  white-space:normal;}
+.CtxtMenu_Info.CtxtMenu_MousePost {outline:none;}
+.CtxtMenu_Info {  position:fixed; left:50%; width:auto; text-align:center;  border:3px outset; padding:1em 2em; background-color:#DDDDDD;  color:black;  cursor:default; font-family:message-box; font-size:120%;  font-style:normal; text-indent:0; text-transform:none;  line-height:normal; letter-spacing:normal; word-spacing:normal;  word-wrap:normal; white-space:nowrap; float:none; z-index:201;  border-radius: 15px;                     /* Opera 10.5 and IE9 */  -webkit-border-radius:15px;               /* Safari and Chrome */  -moz-border-radius:15px;                  /* Firefox */  -khtml-border-radius:15px;                /* Konqueror */  box-shadow:0px 10px 20px #808080;         /* Opera 10.5 and IE9 */  -webkit-box-shadow:0px 10px 20px #808080; /* Safari 3 & Chrome */  -moz-box-shadow:0px 10px 20px #808080;    /* Forefox 3.5 */  -khtml-box-shadow:0px 10px 20px #808080;  /* Konqueror */  filter:progid:DXImageTransform.Microsoft.dropshadow(OffX=2, OffY=2, Color="gray", Positive="true"); /* IE */}
+</style><style type="text/css">.CtxtMenu_MenuClose {  position:absolute;  cursor:pointer;  display:inline-block;  border:2px solid #AAA;  border-radius:18px;  -webkit-border-radius: 18px;             /* Safari and Chrome */  -moz-border-radius: 18px;                /* Firefox */  -khtml-border-radius: 18px;              /* Konqueror */  font-family: "Courier New", Courier;  font-size:24px;  color:#F0F0F0}
+.CtxtMenu_MenuClose span {  display:block; background-color:#AAA; border:1.5px solid;  border-radius:18px;  -webkit-border-radius: 18px;             /* Safari and Chrome */  -moz-border-radius: 18px;                /* Firefox */  -khtml-border-radius: 18px;              /* Konqueror */  line-height:0;  padding:8px 0 6px     /* may need to be browser-specific */}
+.CtxtMenu_MenuClose:hover {  color:white!important;  border:2px solid #CCC!important}
+.CtxtMenu_MenuClose:hover span {  background-color:#CCC!important}
+.CtxtMenu_MenuClose:hover:focus {  outline:none}
+</style><style type="text/css">.CtxtMenu_Menu {  position:absolute;  background-color:white;  color:black;  width:auto; padding:5px 0px;  border:1px solid #CCCCCC; margin:0; cursor:default;  font: menu; text-align:left; text-indent:0; text-transform:none;  line-height:normal; letter-spacing:normal; word-spacing:normal;  word-wrap:normal; white-space:nowrap; float:none; z-index:201;  border-radius: 5px;                     /* Opera 10.5 and IE9 */  -webkit-border-radius: 5px;             /* Safari and Chrome */  -moz-border-radius: 5px;                /* Firefox */  -khtml-border-radius: 5px;              /* Konqueror */  box-shadow:0px 10px 20px #808080;         /* Opera 10.5 and IE9 */  -webkit-box-shadow:0px 10px 20px #808080; /* Safari 3 & Chrome */  -moz-box-shadow:0px 10px 20px #808080;    /* Forefox 3.5 */  -khtml-box-shadow:0px 10px 20px #808080;  /* Konqueror */}
+.CtxtMenu_MenuItem {  padding: 1px 2em;  background:transparent;}
+.CtxtMenu_MenuArrow {  position:absolute; right:.5em; padding-top:.25em; color:#666666;  font-family: null; font-size: .75em}
+.CtxtMenu_MenuActive .CtxtMenu_MenuArrow {color:white}
+.CtxtMenu_MenuArrow.CtxtMenu_RTL {left:.5em; right:auto}
+.CtxtMenu_MenuCheck {  position:absolute; left:.7em;  font-family: null}
+.CtxtMenu_MenuCheck.CtxtMenu_RTL { right:.7em; left:auto }
+.CtxtMenu_MenuRadioCheck {  position:absolute; left: .7em;}
+.CtxtMenu_MenuRadioCheck.CtxtMenu_RTL {  right: .7em; left:auto}
+.CtxtMenu_MenuInputBox {  padding-left: 1em; right:.5em; color:#666666;  font-family: null;}
+.CtxtMenu_MenuInputBox.CtxtMenu_RTL {  left: .1em;}
+.CtxtMenu_MenuComboBox {  left:.1em; padding-bottom:.5em;}
+.CtxtMenu_MenuSlider {  left: .1em;}
+.CtxtMenu_SliderValue {  position:absolute; right:.1em; padding-top:.25em; color:#333333;  font-size: .75em}
+.CtxtMenu_SliderBar {  outline: none; background: #d3d3d3}
+.CtxtMenu_MenuLabel {  padding: 1px 2em 3px 1.33em;  font-style:italic}
+.CtxtMenu_MenuRule {  border-top: 1px solid #DDDDDD;  margin: 4px 3px;}
+.CtxtMenu_MenuDisabled {  color:GrayText}
+.CtxtMenu_MenuActive {  background-color: #606872;  color: white;}
+.CtxtMenu_MenuDisabled:focus {  background-color: #E8E8E8}
+.CtxtMenu_MenuLabel:focus {  background-color: #E8E8E8}
+.CtxtMenu_ContextMenu:focus {  outline:none}
+.CtxtMenu_ContextMenu .CtxtMenu_MenuItem:focus {  outline:none}
+.CtxtMenu_SelectionMenu {  position:relative; float:left;  border-bottom: none; -webkit-box-shadow:none; -webkit-border-radius:0px; }
+.CtxtMenu_SelectionItem {  padding-right: 1em;}
+.CtxtMenu_Selection {  right: 40%; width:50%; }
+.CtxtMenu_SelectionBox {  padding: 0em; max-height:20em; max-width: none;  background-color:#FFFFFF;}
+.CtxtMenu_SelectionDivider {  clear: both; border-top: 2px solid #000000;}
+.CtxtMenu_Menu .CtxtMenu_MenuClose {  top:-10px; left:-10px}
+</style><style id="MJX-CHTML-styles">
+mjx-container[jax="CHTML"] {
+  line-height: 0;
+}
+
+mjx-container [space="1"] {
+  margin-left: .111em;
+}
+
+mjx-container [space="2"] {
+  margin-left: .167em;
+}
+
+mjx-container [space="3"] {
+  margin-left: .222em;
+}
+
+mjx-container [space="4"] {
+  margin-left: .278em;
+}
+
+mjx-container [space="5"] {
+  margin-left: .333em;
+}
+
+mjx-container [rspace="1"] {
+  margin-right: .111em;
+}
+
+mjx-container [rspace="2"] {
+  margin-right: .167em;
+}
+
+mjx-container [rspace="3"] {
+  margin-right: .222em;
+}
+
+mjx-container [rspace="4"] {
+  margin-right: .278em;
+}
+
+mjx-container [rspace="5"] {
+  margin-right: .333em;
+}
+
+mjx-container [size="s"] {
+  font-size: 70.7%;
+}
+
+mjx-container [size="ss"] {
+  font-size: 50%;
+}
+
+mjx-container [size="Tn"] {
+  font-size: 60%;
+}
+
+mjx-container [size="sm"] {
+  font-size: 85%;
+}
+
+mjx-container [size="lg"] {
+  font-size: 120%;
+}
+
+mjx-container [size="Lg"] {
+  font-size: 144%;
+}
+
+mjx-container [size="LG"] {
+  font-size: 173%;
+}
+
+mjx-container [size="hg"] {
+  font-size: 207%;
+}
+
+mjx-container [size="HG"] {
+  font-size: 249%;
+}
+
+mjx-container [width="full"] {
+  width: 100%;
+}
+
+mjx-box {
+  display: inline-block;
+}
+
+mjx-block {
+  display: block;
+}
+
+mjx-itable {
+  display: inline-table;
+}
+
+mjx-row {
+  display: table-row;
+}
+
+mjx-row > * {
+  display: table-cell;
+}
+
+mjx-mtext {
+  display: inline-block;
+}
+
+mjx-mstyle {
+  display: inline-block;
+}
+
+mjx-merror {
+  display: inline-block;
+  color: red;
+  background-color: yellow;
+}
+
+mjx-mphantom {
+  visibility: hidden;
+}
+
+_::-webkit-full-page-media, _:future, :root mjx-container {
+  will-change: opacity;
+}
+
+mjx-assistive-mml {
+  position: absolute !important;
+  top: 0px;
+  left: 0px;
+  clip: rect(1px, 1px, 1px, 1px);
+  padding: 1px 0px 0px 0px !important;
+  border: 0px !important;
+  display: block !important;
+  width: auto !important;
+  overflow: hidden !important;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -khtml-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+mjx-assistive-mml[display="block"] {
+  width: 100% !important;
+}
+
+mjx-math {
+  display: inline-block;
+  text-align: left;
+  line-height: 0;
+  text-indent: 0;
+  font-style: normal;
+  font-weight: normal;
+  font-size: 100%;
+  font-size-adjust: none;
+  letter-spacing: normal;
+  border-collapse: collapse;
+  word-wrap: normal;
+  word-spacing: normal;
+  white-space: nowrap;
+  direction: ltr;
+  padding: 1px 0;
+}
+
+mjx-container[jax="CHTML"][display="true"] {
+  display: block;
+  text-align: center;
+  margin: 1em 0;
+}
+
+mjx-container[jax="CHTML"][display="true"][width="full"] {
+  display: flex;
+}
+
+mjx-container[jax="CHTML"][display="true"] mjx-math {
+  padding: 0;
+}
+
+mjx-container[jax="CHTML"][justify="left"] {
+  text-align: left;
+}
+
+mjx-container[jax="CHTML"][justify="right"] {
+  text-align: right;
+}
+
+mjx-msub {
+  display: inline-block;
+  text-align: left;
+}
+
+mjx-mi {
+  display: inline-block;
+  text-align: left;
+}
+
+mjx-c {
+  display: inline-block;
+}
+
+mjx-utext {
+  display: inline-block;
+  padding: .75em 0 .2em 0;
+}
+
+mjx-mn {
+  display: inline-block;
+  text-align: left;
+}
+
+mjx-mo {
+  display: inline-block;
+  text-align: left;
+}
+
+mjx-stretchy-h {
+  display: inline-table;
+  width: 100%;
+}
+
+mjx-stretchy-h > * {
+  display: table-cell;
+  width: 0;
+}
+
+mjx-stretchy-h > * > mjx-c {
+  display: inline-block;
+  transform: scalex(1.0000001);
+}
+
+mjx-stretchy-h > * > mjx-c::before {
+  display: inline-block;
+  width: initial;
+}
+
+mjx-stretchy-h > mjx-ext {
+  /* IE */ overflow: hidden;
+  /* others */ overflow: clip visible;
+  width: 100%;
+}
+
+mjx-stretchy-h > mjx-ext > mjx-c::before {
+  transform: scalex(500);
+}
+
+mjx-stretchy-h > mjx-ext > mjx-c {
+  width: 0;
+}
+
+mjx-stretchy-h > mjx-beg > mjx-c {
+  margin-right: -.1em;
+}
+
+mjx-stretchy-h > mjx-end > mjx-c {
+  margin-left: -.1em;
+}
+
+mjx-stretchy-v {
+  display: inline-block;
+}
+
+mjx-stretchy-v > * {
+  display: block;
+}
+
+mjx-stretchy-v > mjx-beg {
+  height: 0;
+}
+
+mjx-stretchy-v > mjx-end > mjx-c {
+  display: block;
+}
+
+mjx-stretchy-v > * > mjx-c {
+  transform: scaley(1.0000001);
+  transform-origin: left center;
+  overflow: hidden;
+}
+
+mjx-stretchy-v > mjx-ext {
+  display: block;
+  height: 100%;
+  box-sizing: border-box;
+  border: 0px solid transparent;
+  /* IE */ overflow: hidden;
+  /* others */ overflow: visible clip;
+}
+
+mjx-stretchy-v > mjx-ext > mjx-c::before {
+  width: initial;
+  box-sizing: border-box;
+}
+
+mjx-stretchy-v > mjx-ext > mjx-c {
+  transform: scaleY(500) translateY(.075em);
+  overflow: visible;
+}
+
+mjx-mark {
+  display: inline-block;
+  height: 0px;
+}
+
+mjx-TeXAtom {
+  display: inline-block;
+  text-align: left;
+}
+
+mjx-mover {
+  display: inline-block;
+  text-align: left;
+}
+
+mjx-mover:not([limits="false"]) {
+  padding-top: .1em;
+}
+
+mjx-mover:not([limits="false"]) > * {
+  display: block;
+  text-align: left;
+}
+
+mjx-msup {
+  display: inline-block;
+  text-align: left;
+}
+
+mjx-c::before {
+  display: block;
+  width: 0;
+}
+
+.MJX-TEX {
+  font-family: MJXZERO, MJXTEX;
+}
+
+.TEX-B {
+  font-family: MJXZERO, MJXTEX-B;
+}
+
+.TEX-I {
+  font-family: MJXZERO, MJXTEX-I;
+}
+
+.TEX-MI {
+  font-family: MJXZERO, MJXTEX-MI;
+}
+
+.TEX-BI {
+  font-family: MJXZERO, MJXTEX-BI;
+}
+
+.TEX-S1 {
+  font-family: MJXZERO, MJXTEX-S1;
+}
+
+.TEX-S2 {
+  font-family: MJXZERO, MJXTEX-S2;
+}
+
+.TEX-S3 {
+  font-family: MJXZERO, MJXTEX-S3;
+}
+
+.TEX-S4 {
+  font-family: MJXZERO, MJXTEX-S4;
+}
+
+.TEX-A {
+  font-family: MJXZERO, MJXTEX-A;
+}
+
+.TEX-C {
+  font-family: MJXZERO, MJXTEX-C;
+}
+
+.TEX-CB {
+  font-family: MJXZERO, MJXTEX-CB;
+}
+
+.TEX-FR {
+  font-family: MJXZERO, MJXTEX-FR;
+}
+
+.TEX-FRB {
+  font-family: MJXZERO, MJXTEX-FRB;
+}
+
+.TEX-SS {
+  font-family: MJXZERO, MJXTEX-SS;
+}
+
+.TEX-SSB {
+  font-family: MJXZERO, MJXTEX-SSB;
+}
+
+.TEX-SSI {
+  font-family: MJXZERO, MJXTEX-SSI;
+}
+
+.TEX-SC {
+  font-family: MJXZERO, MJXTEX-SC;
+}
+
+.TEX-T {
+  font-family: MJXZERO, MJXTEX-T;
+}
+
+.TEX-V {
+  font-family: MJXZERO, MJXTEX-V;
+}
+
+.TEX-VB {
+  font-family: MJXZERO, MJXTEX-VB;
+}
+
+mjx-stretchy-v mjx-c, mjx-stretchy-h mjx-c {
+  font-family: MJXZERO, MJXTEX-S1, MJXTEX-S4, MJXTEX, MJXTEX-A ! important;
+}
+
+@font-face /* 0 */ {
+  font-family: MJXZERO;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Zero.woff") format("woff");
+}
+
+@font-face /* 1 */ {
+  font-family: MJXTEX;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Main-Regular.woff") format("woff");
+}
+
+@font-face /* 2 */ {
+  font-family: MJXTEX-B;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Main-Bold.woff") format("woff");
+}
+
+@font-face /* 3 */ {
+  font-family: MJXTEX-I;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Math-Italic.woff") format("woff");
+}
+
+@font-face /* 4 */ {
+  font-family: MJXTEX-MI;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Main-Italic.woff") format("woff");
+}
+
+@font-face /* 5 */ {
+  font-family: MJXTEX-BI;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Math-BoldItalic.woff") format("woff");
+}
+
+@font-face /* 6 */ {
+  font-family: MJXTEX-S1;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Size1-Regular.woff") format("woff");
+}
+
+@font-face /* 7 */ {
+  font-family: MJXTEX-S2;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Size2-Regular.woff") format("woff");
+}
+
+@font-face /* 8 */ {
+  font-family: MJXTEX-S3;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Size3-Regular.woff") format("woff");
+}
+
+@font-face /* 9 */ {
+  font-family: MJXTEX-S4;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Size4-Regular.woff") format("woff");
+}
+
+@font-face /* 10 */ {
+  font-family: MJXTEX-A;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_AMS-Regular.woff") format("woff");
+}
+
+@font-face /* 11 */ {
+  font-family: MJXTEX-C;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Calligraphic-Regular.woff") format("woff");
+}
+
+@font-face /* 12 */ {
+  font-family: MJXTEX-CB;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Calligraphic-Bold.woff") format("woff");
+}
+
+@font-face /* 13 */ {
+  font-family: MJXTEX-FR;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Fraktur-Regular.woff") format("woff");
+}
+
+@font-face /* 14 */ {
+  font-family: MJXTEX-FRB;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Fraktur-Bold.woff") format("woff");
+}
+
+@font-face /* 15 */ {
+  font-family: MJXTEX-SS;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_SansSerif-Regular.woff") format("woff");
+}
+
+@font-face /* 16 */ {
+  font-family: MJXTEX-SSB;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_SansSerif-Bold.woff") format("woff");
+}
+
+@font-face /* 17 */ {
+  font-family: MJXTEX-SSI;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_SansSerif-Italic.woff") format("woff");
+}
+
+@font-face /* 18 */ {
+  font-family: MJXTEX-SC;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Script-Regular.woff") format("woff");
+}
+
+@font-face /* 19 */ {
+  font-family: MJXTEX-T;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Typewriter-Regular.woff") format("woff");
+}
+
+@font-face /* 20 */ {
+  font-family: MJXTEX-V;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Vector-Regular.woff") format("woff");
+}
+
+@font-face /* 21 */ {
+  font-family: MJXTEX-VB;
+  src: url("https://cdn.jsdelivr.net/npm/mathjax@3/es5/output/chtml/fonts/woff-v2/MathJax_Vector-Bold.woff") format("woff");
+}
+
+mjx-c.mjx-c1D458.TEX-I::before {
+  padding: 0.694em 0.521em 0.011em 0;
+  content: "k";
+}
+
+mjx-c.mjx-c31::before {
+  padding: 0.666em 0.5em 0 0;
+  content: "1";
+}
+
+mjx-c.mjx-c2C::before {
+  padding: 0.121em 0.278em 0.194em 0;
+  content: ",";
+}
+
+mjx-c.mjx-c32::before {
+  padding: 0.666em 0.5em 0 0;
+  content: "2";
+}
+
+mjx-c.mjx-c1D453.TEX-I::before {
+  padding: 0.705em 0.55em 0.205em 0;
+  content: "f";
+}
+
+mjx-c.mjx-c1D465.TEX-I::before {
+  padding: 0.442em 0.572em 0.011em 0;
+  content: "x";
+}
+
+mjx-c.mjx-c1D466.TEX-I::before {
+  padding: 0.442em 0.49em 0.205em 0;
+  content: "y";
+}
+
+mjx-c.mjx-c5E::before {
+  padding: 0.694em 0.5em 0 0;
+  content: "^";
+}
+
+mjx-c.mjx-c1D450.TEX-I::before {
+  padding: 0.442em 0.433em 0.011em 0;
+  content: "c";
+}
+
+mjx-c.mjx-c1D45F.TEX-I::before {
+  padding: 0.442em 0.451em 0.011em 0;
+  content: "r";
+}
+
+mjx-c.mjx-c3D::before {
+  padding: 0.583em 0.778em 0.082em 0;
+  content: "=";
+}
+
+mjx-c.mjx-c2B::before {
+  padding: 0.583em 0.778em 0.082em 0;
+  content: "+";
+}
+
+mjx-c.mjx-c28::before {
+  padding: 0.75em 0.389em 0.25em 0;
+  content: "(";
+}
+
+mjx-c.mjx-c29::before {
+  padding: 0.75em 0.389em 0.25em 0;
+  content: ")";
+}
+</style></head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-sky-500 selection:text-white">
+
+  <!-- Toast Notification Banner (Replaces alert) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation & Hero Header -->
+  <header class="bg-gradient-to-br from-navy-950 via-navy-900 to-sky-900 text-white border-b border-sky-500/20 shadow-xl cv-grid-bg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-8 sm:py-10">
+      <!-- Top Institutional & Term Metadata Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-white/10 text-xs sm:text-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/30 text-sky-300">
+            <i class="fa-solid fa-camera-retro"></i>
+          </span>
+          <div>
+            <span class="font-semibold tracking-wide text-sky-200 block leading-tight">Al Moktashef International Schools</span>
+            <span class="text-slate-400 text-[11px]">Term 1 • Science and ICT Integrated Projects</span>
+          </div>
+        </div>
+
+        <nav class="flex flex-wrap items-center gap-2">
+          <a href="#simulator-lab" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium transition text-xs">
+            <i class="fa-solid fa-sliders mr-1.5 text-sky-300"></i>Optical Simulator
+          </a>
+          <a href="#validation-lab" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium transition text-xs">
+            <i class="fa-solid fa-flask mr-1.5 text-emerald-300"></i>Hold-Out Experiment
+          </a>
+          <a href="#python-assistant" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-navy-950 font-semibold transition text-xs shadow-md shadow-sky-500/20">
+            <i class="fa-solid fa-code mr-1.5"></i>OpenCV Code &amp; Prompt
+          </a>
+          <button onclick="downloadSiteHtml()" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy-950 font-semibold transition text-xs shadow-md shadow-emerald-500/20 flex items-center gap-1.5">
+            <i class="fa-solid fa-download"></i>
+            <span>Download index.html</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Main Hero Title & Project Goal -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div class="lg:col-span-7 space-y-4">
+          <div class="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-mono tracking-wider uppercase">
+            <span>Project 03</span>
+            <span class="text-sky-500">•</span>
+            <span>Computer Vision</span>
+            <span class="text-sky-500">•</span>
+            <span>Grade 12</span>
+            <span class="text-sky-500">•</span>
+            <span class="text-amber-300 font-semibold">Advanced</span>
+          </div>
+
+          <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-tight">
+            Tabletop Lens Distortion <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 to-cyan-200">Calibrator</span>
+          </h1>
+
+          <p class="text-slate-300 text-sm sm:text-base leading-relaxed max-w-2xl">
+            Photograph a printed checkerboard from multiple angles, fit a pinhole &amp; radial lens camera model, and test whether mathematical correction makes lines straighter in images held back from calibration.
+          </p>
+
+          <!-- Scientific Note Banner -->
+          <div class="flex items-start gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-amber-100 text-xs sm:text-sm">
+            <i class="fa-solid fa-triangle-exclamation text-amber-400 mt-0.5 text-base"></i>
+            <div>
+              <span class="font-bold uppercase tracking-wider text-amber-300 text-xs block mb-0.5">Scientific Note</span>
+              Keep focus and zoom fixed. A camera calibration applies strictly to the exact camera settings and image resolution used for the trial.
+            </div>
+          </div>
+        </div>
+
+        <!-- Goal & Quick Interactive Launch Card -->
+        <div class="lg:col-span-5">
+          <div class="bg-white/5 backdrop-blur-md border border-white/15 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-2">
+                <i class="fa-solid fa-bullseye text-sky-400"></i> Project Goal
+              </span>
+              <span class="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-mono">
+                Interactive Lab Ready
+              </span>
+            </div>
+            <p class="text-white font-medium text-sm sm:text-base leading-snug">
+              Fit a camera calibration model and quantitatively measure its effect on straight-line geometry in photos held out for testing.
+            </p>
+            <div class="grid grid-cols-3 gap-2.5 pt-2">
+              <div class="bg-navy-950/60 border border-white/10 rounded-xl p-3 text-center">
+                <div class="text-sky-400 font-mono font-bold text-lg sm:text-xl">6</div>
+                <div class="text-[11px] text-slate-400">Multi-Angle Views</div>
+              </div>
+              <div class="bg-navy-950/60 border border-white/10 rounded-xl p-3 text-center">
+                <div class="text-cyan-300 font-mono font-bold text-lg sm:text-xl">k₁, k₂</div>
+                <div class="text-[11px] text-slate-400">Radial Params</div>
+              </div>
+              <div class="bg-navy-950/60 border border-white/10 rounded-xl p-3 text-center">
+                <div class="text-emerald-400 font-mono font-bold text-lg sm:text-xl">&lt;0.3px</div>
+                <div class="text-[11px] text-slate-400">Target RMS Error</div>
+              </div>
+            </div>
+            <div class="pt-1 flex flex-wrap gap-2">
+              <button onclick="openCheckerboardModal()" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-navy-950 hover:bg-sky-50 font-semibold text-xs sm:text-sm transition shadow">
+                <i class="fa-solid fa-chess-board text-sky-600"></i> Printable Checkerboard
+              </button>
+              <a href="#simulator-lab" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-navy-950 font-semibold text-xs sm:text-sm transition shadow">
+                <i class="fa-solid fa-play"></i> Launch Simulator
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-12">
+
+    <!-- SECTION 1: INTERACTIVE LENS DISTORTION & CALIBRATION SIMULATOR -->
+    <section id="simulator-lab" class="scroll-mt-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-600 block mb-1">Interactive Lab 01 • Optical Modeling</span>
+          <h2 class="text-2xl sm:text-3xl font-bold text-slate-900">Lens Distortion &amp; Undistortion Simulator</h2>
+          <p class="text-slate-600 text-sm mt-1">
+            Adjust radial distortion (<mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="0" style="font-size: 123.9%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msub><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c31"></mjx-c></mjx-mn></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c32"></mjx-c></mjx-mn></mjx-script></mjx-msub></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>k</mi><mn>1</mn></msub><mo>,</mo><msub><mi>k</mi><mn>2</mn></msub></math></mjx-assistive-mml></mjx-container>), change tabletop perspective angles, or upload your own checkerboard photo to test live calibration.
+          </p>
+        </div>
+
+        <!-- View Mode Toggle Pills -->
+        <div class="inline-flex rounded-xl bg-slate-200/80 p-1 self-start sm:self-auto" role="group">
+          <button id="btn-mode-split" onclick="setViewMode('split')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-navy-900 shadow-sm transition">
+            <i class="fa-solid fa-table-columns mr-1 text-sky-600"></i> Split Compare
+          </button>
+          <button id="btn-mode-raw" onclick="setViewMode('raw')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
+            Raw Lens
+          </button>
+          <button id="btn-mode-calibrated" onclick="setViewMode('calibrated')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
+            Calibrated
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left/Main Canvas Viewport (8 Cols) -->
+        <div class="lg:col-span-8 bg-navy-950 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col">
+          <!-- Canvas Top Toolbar -->
+          <div class="bg-navy-900/90 border-b border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-slate-400 font-medium mr-1">Camera Pose:</span>
+              <button onclick="setPose('tabletop')" id="pose-tabletop" class="pose-btn px-2.5 py-1 rounded-lg bg-sky-500 text-navy-950 font-semibold transition">Tabletop Angled</button>
+              <button onclick="setPose('front')" id="pose-front" class="pose-btn px-2.5 py-1 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 transition">Front Planar</button>
+              <button onclick="setPose('left')" id="pose-left" class="pose-btn px-2.5 py-1 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 transition">Tilted Left</button>
+              <button onclick="setPose('steep')" id="pose-steep" class="pose-btn px-2.5 py-1 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 transition">Steep Pitch</button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 font-medium transition">
+                <i class="fa-solid fa-upload"></i>
+                <span>Upload Photo</span>
+                <input type="file" id="photo-upload" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+              </label>
+              <button id="btn-clear-upload" onclick="clearUploadedImage()" class="hidden px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs transition" title="Return to 3D Checkerboard">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Responsive Interactive Canvas Container -->
+          <div id="canvas-wrapper" class="relative w-full aspect-[16/10] sm:aspect-[16/9] bg-navy-950 select-none touch-none overflow-hidden">
+            <canvas id="distortion-canvas" class="w-full h-full block" width="1323" height="744"></canvas>
+
+            <!-- Overlay Labels for Split View -->
+            <div id="label-raw" class="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-rose-500/85 backdrop-blur-sm text-white text-[11px] font-mono font-semibold uppercase tracking-wider pointer-events-none shadow">
+              Raw Distorted Input
+            </div>
+            <div id="label-cal" class="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-emerald-500/85 backdrop-blur-sm text-navy-950 text-[11px] font-mono font-semibold uppercase tracking-wider pointer-events-none shadow">
+              Undistorted (Calibrated)
+            </div>
+
+            <!-- Interactive Split Divider Hint -->
+            <div id="split-hint" class="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-slate-200 text-[11px] pointer-events-none flex items-center gap-1.5">
+              <i class="fa-solid fa-arrows-left-right text-sky-400"></i>
+              <span>Drag divider line across canvas to compare raw vs. straight lines</span>
+            </div>
+          </div>
+
+          <!-- Live Quantitative Telemetry Footer -->
+          <div class="bg-navy-900 border-t border-white/10 px-4 py-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-navy-950/70 rounded-xl p-2.5 border border-white/5">
+              <div class="text-[11px] text-slate-400 uppercase tracking-wider">Line Straightness</div>
+              <div class="flex items-baseline gap-1.5 mt-0.5">
+                <span id="metric-straightness" class="text-lg sm:text-xl font-mono font-bold text-amber-400">70.1%</span>
+                <span id="metric-straightness-cal" class="text-xs font-mono text-emerald-400">→ 99.7%</span>
+              </div>
+            </div>
+
+            <div class="bg-navy-950/70 rounded-xl p-2.5 border border-white/5">
+              <div class="text-[11px] text-slate-400 uppercase tracking-wider">Reprojection Error</div>
+              <div class="flex items-baseline gap-1.5 mt-0.5">
+                <span id="metric-error" class="text-lg sm:text-xl font-mono font-bold text-rose-400">5.66 px</span>
+                <span id="metric-error-cal" class="text-xs font-mono text-emerald-400">→ 0.28 px</span>
+              </div>
+            </div>
+
+            <div class="bg-navy-950/70 rounded-xl p-2.5 border border-white/5">
+              <div class="text-[11px] text-slate-400 uppercase tracking-wider">Distortion Profile</div>
+              <div id="metric-type" class="text-sm sm:text-base font-semibold text-amber-300 mt-1 truncate">Barrel (k₁ &lt; 0)</div>
+            </div>
+
+            <div class="bg-navy-950/70 rounded-xl p-2.5 border border-white/5">
+              <div class="text-[11px] text-slate-400 uppercase tracking-wider">Detected Corners</div>
+              <div class="text-sm sm:text-base font-mono font-semibold text-white mt-1 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>9 × 6 (54 pts)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Control Panel (4 Cols) -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-lg p-5 flex flex-col justify-between space-y-5">
+          <div class="space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-sliders text-sky-600"></i> Optical Parameters
+              </h3>
+              <button onclick="resetOpticalParams()" class="text-xs font-medium text-slate-500 hover:text-sky-600 transition">
+                <i class="fa-solid fa-rotate-left mr-1"></i>Reset
+              </button>
+            </div>
+
+            <!-- K1 Slider -->
+            <div class="space-y-1.5">
+              <div class="flex justify-between items-center text-xs">
+                <label for="slider-k1" class="font-semibold text-slate-700">Primary Radial (<mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="1" style="font-size: 124.1%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msub><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c31"></mjx-c></mjx-mn></mjx-script></mjx-msub></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>k</mi><mn>1</mn></msub></math></mjx-assistive-mml></mjx-container>)</label>
+                <span id="val-k1" class="font-mono font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">-0.34</span>
+              </div>
+              <input id="slider-k1" type="range" min="-0.60" max="0.60" step="0.01" value="-0.34" class="w-full lab-slider" oninput="updateOpticalFromSliders()">
+              <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                <span>-0.60 (Barrel)</span>
+                <span>0.00 (Ideal)</span>
+                <span>+0.60 (Pincushion)</span>
+              </div>
+            </div>
+
+            <!-- K2 Slider -->
+            <div class="space-y-1.5">
+              <div class="flex justify-between items-center text-xs">
+                <label for="slider-k2" class="font-semibold text-slate-700">Higher-Order Radial (<mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="2" style="font-size: 124.1%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msub><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c32"></mjx-c></mjx-mn></mjx-script></mjx-msub></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>k</mi><mn>2</mn></msub></math></mjx-assistive-mml></mjx-container>)</label>
+                <span id="val-k2" class="font-mono font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">+0.08</span>
+              </div>
+              <input id="slider-k2" type="range" min="-0.25" max="0.25" step="0.01" value="0.08" class="w-full lab-slider" oninput="updateOpticalFromSliders()">
+              <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                <span>-0.25</span>
+                <span>0.00</span>
+                <span>+0.25</span>
+              </div>
+            </div>
+
+            <!-- Focal Length / FOV Slider -->
+            <div class="space-y-1.5">
+              <div class="flex justify-between items-center text-xs">
+                <label for="slider-focal" class="font-semibold text-slate-700">Focal Length (<mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="3" style="font-size: 124.1%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msub><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D453 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em; margin-left: -0.06em;"><mjx-mi class="mjx-i" size="s"><mjx-c class="mjx-c1D465 TEX-I"></mjx-c></mjx-mi></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D453 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em; margin-left: -0.06em;"><mjx-mi class="mjx-i" size="s"><mjx-c class="mjx-c1D466 TEX-I"></mjx-c></mjx-mi></mjx-script></mjx-msub></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>f</mi><mi>x</mi></msub><mo>,</mo><msub><mi>f</mi><mi>y</mi></msub></math></mjx-assistive-mml></mjx-container>)</label>
+                <span id="val-focal" class="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">820 px</span>
+              </div>
+              <input id="slider-focal" type="range" min="550" max="1250" step="10" value="820" class="w-full lab-slider" oninput="updateOpticalFromSliders()">
+              <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                <span>Wide (550px)</span>
+                <span>Standard</span>
+                <span>Tele (1250px)</span>
+              </div>
+            </div>
+
+            <!-- Overlay toggles -->
+            <div class="pt-2 border-t border-slate-100 space-y-2">
+              <label class="flex items-center justify-between text-xs font-medium text-slate-700 cursor-pointer">
+                <span>Show Sub-Pixel Corner Detection</span>
+                <input id="toggle-corners" type="checkbox" checked="" onchange="renderSimulator()" class="w-4 h-4 accent-sky-600 rounded">
+              </label>
+              <label class="flex items-center justify-between text-xs font-medium text-slate-700 cursor-pointer">
+                <span>Show Ideal Straight Reference Lines</span>
+                <input id="toggle-reflines" type="checkbox" checked="" onchange="renderSimulator()" class="w-4 h-4 accent-sky-600 rounded">
+              </label>
+            </div>
+          </div>
+
+          <!-- Auto-Calibrate Action Button -->
+          <div class="space-y-2.5 pt-2">
+            <button id="btn-auto-calibrate" onclick="runAutoCalibration()" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-navy-900 via-sky-800 to-sky-600 hover:from-navy-800 hover:to-sky-500 text-white font-bold text-sm shadow-lg shadow-sky-600/20 transition transform active:scale-[0.99] flex items-center justify-center gap-2">
+              <i class="fa-solid fa-wand-magic-sparkles text-sky-300"></i>
+              <span>Auto-Calibrate Model</span>
+            </button>
+            <p class="text-[11px] text-slate-500 text-center leading-tight">
+              Estimates <mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="4" style="font-size: 124.1%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msub><mjx-texatom texclass="ORD"><mjx-mover><mjx-over style="padding-bottom: 0.105em; padding-left: 0.261em; margin-bottom: -0.531em;"><mjx-mo class="mjx-n" style="width: 0px; margin-left: -0.25em;"><mjx-c class="mjx-c5E"></mjx-c></mjx-mo></mjx-over><mjx-base><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi></mjx-base></mjx-mover></mjx-texatom><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c31"></mjx-c></mjx-mn></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-texatom texclass="ORD"><mjx-mover><mjx-over style="padding-bottom: 0.105em; padding-left: 0.261em; margin-bottom: -0.531em;"><mjx-mo class="mjx-n" style="width: 0px; margin-left: -0.25em;"><mjx-c class="mjx-c5E"></mjx-c></mjx-mo></mjx-over><mjx-base><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi></mjx-base></mjx-mover></mjx-texatom><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c32"></mjx-c></mjx-mn></mjx-script></mjx-msub></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mrow data-mjx-texclass="ORD"><mover><mi>k</mi><mo stretchy="false">^</mo></mover></mrow><mn>1</mn></msub><mo>,</mo><msub><mrow data-mjx-texclass="ORD"><mover><mi>k</mi><mo stretchy="false">^</mo></mover></mrow><mn>2</mn></msub></math></mjx-assistive-mml></mjx-container> via Levenberg-Marquardt optimization to minimize corner reprojection error.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: HOW TO GET STARTED - TRAINING VS. HELD-OUT VALIDATION LAB -->
+    <section id="validation-lab" class="scroll-mt-6 bg-white rounded-3xl border border-slate-200 shadow-lg p-6 sm:p-8">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-600 block mb-1">Interactive Lab 02 • Experimental Methodology</span>
+          <h2 class="text-2xl sm:text-3xl font-bold text-slate-900">How to Get Started: Train vs. Held-Out Validation</h2>
+          <p class="text-slate-600 text-sm mt-1 max-w-3xl">
+            Follow the 3-step scientific workflow. Assign checkerboard captures to <strong>Training</strong> or <strong>Held-Out Test</strong>, or remove a view to detect sensitivity outliers.
+          </p>
+        </div>
+
+        <!-- Sensitivity Alert Pill (Triggers when outlier is toggled or sharp change detected) -->
+        <div id="sensitivity-banner" class="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2.5 max-w-md">
+          <i class="fa-solid fa-bell text-amber-500 text-base"></i>
+          <div id="sensitivity-text"><strong>Outlier Flag Active:</strong> Capture <strong>IMG_05 (Steep Glare)</strong> in Training inflates held-out error by <span class="font-mono font-bold text-rose-600">+0.36 px</span>. Click IMG_05 to exclude it!</div>
+        </div>
+      </div>
+
+      <!-- 3-Step Visual Stepper Header -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-6">
+        <div class="p-4 rounded-2xl bg-slate-50 border-t-4 border-navy-900">
+          <div class="flex items-center gap-2.5 mb-1.5">
+            <span class="w-6 h-6 rounded-full bg-navy-900 text-white font-mono font-bold text-xs flex items-center justify-center">1</span>
+            <h3 class="font-bold text-slate-900 text-sm">Collect Varied Views</h3>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Collect varied checkerboard views with fixed camera settings. Partition into <strong>Training</strong> vs. <strong>Held-Out</strong> sets.
+          </p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border-t-4 border-sky-500">
+          <div class="flex items-center gap-2.5 mb-1.5">
+            <span class="w-6 h-6 rounded-full bg-sky-500 text-white font-mono font-bold text-xs flex items-center justify-center">2</span>
+            <h3 class="font-bold text-slate-900 text-sm">Fit Calibration Parameters</h3>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Fit camera intrinsics (<mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="5" style="font-size: 124.1%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msub><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D453 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em; margin-left: -0.06em;"><mjx-mi class="mjx-i" size="s"><mjx-c class="mjx-c1D465 TEX-I"></mjx-c></mjx-mi></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D453 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em; margin-left: -0.06em;"><mjx-mi class="mjx-i" size="s"><mjx-c class="mjx-c1D466 TEX-I"></mjx-c></mjx-mi></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D450 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mi class="mjx-i" size="s"><mjx-c class="mjx-c1D465 TEX-I"></mjx-c></mjx-mi></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D450 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mi class="mjx-i" size="s"><mjx-c class="mjx-c1D466 TEX-I"></mjx-c></mjx-mi></mjx-script></mjx-msub></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>f</mi><mi>x</mi></msub><mo>,</mo><msub><mi>f</mi><mi>y</mi></msub><mo>,</mo><msub><mi>c</mi><mi>x</mi></msub><mo>,</mo><msub><mi>c</mi><mi>y</mi></msub></math></mjx-assistive-mml></mjx-container>) and distortion (<mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="6" style="font-size: 124.1%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msub><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c31"></mjx-c></mjx-mn></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c32"></mjx-c></mjx-mn></mjx-script></mjx-msub></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>k</mi><mn>1</mn></msub><mo>,</mo><msub><mi>k</mi><mn>2</mn></msub></math></mjx-assistive-mml></mjx-container>) using <strong>only the training views</strong>.
+          </p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border-t-4 border-emerald-500">
+          <div class="flex items-center gap-2.5 mb-1.5">
+            <span class="w-6 h-6 rounded-full bg-emerald-500 text-white font-mono font-bold text-xs flex items-center justify-center">3</span>
+            <h3 class="font-bold text-slate-900 text-sm">Evaluate Held-Out Views</h3>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Compare line straightness and reprojection errors on held-out views never seen during optimization.
+          </p>
+        </div>
+      </div>
+
+      <!-- Interactive Dataset Partitioning & Results Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left 7 Cols: 6 Checkerboard Captures Cards -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Captured Dataset (Click role to reassign)</h4>
+            <button onclick="resetDatasetExperiment()" class="text-xs font-semibold text-sky-600 hover:underline">
+              Reset Dataset
+            </button>
+          </div>
+
+          <div id="dataset-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="p-3.5 rounded-2xl border border-slate-200 bg-white transition cursor-pointer hover:shadow-md flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0 font-mono text-[10px]">
+              <i class="fa-solid fa-chess-board text-sky-400 text-xs mb-0.5"></i>
+              <span>01</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">Center Tabletop</span>
+                
+              </div>
+              <span class="text-[11px] text-slate-500 block truncate">Pitch 35°, Yaw 0°</span>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 bg-sky-100 text-sky-800 border-sky-300">
+            Training Set
+          </span>
+        </div><div class="p-3.5 rounded-2xl border border-slate-200 bg-white transition cursor-pointer hover:shadow-md flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0 font-mono text-[10px]">
+              <i class="fa-solid fa-chess-board text-sky-400 text-xs mb-0.5"></i>
+              <span>02</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">Left Oblique</span>
+                
+              </div>
+              <span class="text-[11px] text-slate-500 block truncate">Pitch 30°, Yaw -28°</span>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 bg-sky-100 text-sky-800 border-sky-300">
+            Training Set
+          </span>
+        </div><div class="p-3.5 rounded-2xl border border-slate-200 bg-white transition cursor-pointer hover:shadow-md flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0 font-mono text-[10px]">
+              <i class="fa-solid fa-chess-board text-sky-400 text-xs mb-0.5"></i>
+              <span>03</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">Right Oblique</span>
+                
+              </div>
+              <span class="text-[11px] text-slate-500 block truncate">Pitch 32°, Yaw +26°</span>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 bg-sky-100 text-sky-800 border-sky-300">
+            Training Set
+          </span>
+        </div><div class="p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/20 transition cursor-pointer hover:shadow-md flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0 font-mono text-[10px]">
+              <i class="fa-solid fa-chess-board text-sky-400 text-xs mb-0.5"></i>
+              <span>04</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">Close Foreground</span>
+                
+              </div>
+              <span class="text-[11px] text-slate-500 block truncate">Pitch 22°, Roll 12°</span>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 bg-emerald-100 text-emerald-800 border-emerald-300">
+            Held-Out Test
+          </span>
+        </div><div class="p-3.5 rounded-2xl border border-amber-400 bg-amber-50/40 transition cursor-pointer hover:shadow-md flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0 font-mono text-[10px]">
+              <i class="fa-solid fa-chess-board text-sky-400 text-xs mb-0.5"></i>
+              <span>05</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">Steep Glare / Blur</span>
+                <span class="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 text-[10px] font-bold">Outlier</span>
+              </div>
+              <span class="text-[11px] text-slate-500 block truncate">Pitch 58°, Yaw -41°</span>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 bg-sky-100 text-sky-800 border-sky-300">
+            Training Set
+          </span>
+        </div><div class="p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/20 transition cursor-pointer hover:shadow-md flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0 font-mono text-[10px]">
+              <i class="fa-solid fa-chess-board text-sky-400 text-xs mb-0.5"></i>
+              <span>06</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">Elevated Overview</span>
+                
+              </div>
+              <span class="text-[11px] text-slate-500 block truncate">Pitch 44°, Yaw +15°</span>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 bg-emerald-100 text-emerald-800 border-emerald-300">
+            Held-Out Test
+          </span>
+        </div></div>
+        </div>
+
+        <!-- Right 5 Cols: Fitted Camera Matrix & Reprojection Error Chart -->
+        <div class="lg:col-span-5 bg-slate-900 text-white rounded-2xl p-5 space-y-5 shadow-inner">
+          <div class="flex items-center justify-between border-b border-white/10 pb-3">
+            <div>
+              <h4 class="font-bold text-sm text-white">Estimated Camera Model</h4>
+              <p class="text-[11px] text-slate-400">Fitted exclusively on active Training views</p>
+            </div>
+            <span id="train-count-badge" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30 font-mono text-xs">4 Train / 2 Test</span>
+          </div>
+
+          <!-- Intrinsic Matrix K Display -->
+          <div class="bg-navy-950/90 rounded-xl p-3.5 border border-white/10 font-mono text-xs space-y-2">
+            <div class="flex justify-between text-slate-400 text-[11px]">
+              <span>Intrinsic Matrix K (px)</span>
+              <span>Distortion [k₁, k₂]</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1 text-center text-sky-300 bg-white/5 p-2 rounded-lg">
+              <div id="mat-fx">841.9</div><div>0.0</div><div id="mat-cx">640.2</div>
+              <div>0.0</div><div id="mat-fy">843.2</div><div id="mat-cy">360.8</div>
+              <div>0.0</div><div>0.0</div><div>1.0</div>
+            </div>
+            <div class="flex items-center justify-between pt-1 text-xs">
+              <span class="text-slate-400">Fitted <mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="7" style="font-size: 121.3%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msub><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c31"></mjx-c></mjx-mn></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D458 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c32"></mjx-c></mjx-mn></mjx-script></mjx-msub></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>k</mi><mn>1</mn></msub><mo>,</mo><msub><mi>k</mi><mn>2</mn></msub></math></mjx-assistive-mml></mjx-container>:</span>
+              <span id="fitted-dist-coeffs" class="text-emerald-400 font-semibold">[-0.389, +0.142]</span>
+            </div>
+          </div>
+
+          <!-- Per-Image Reprojection Error Bars -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-200">Reprojection Error by Image (px)</span>
+              <span class="text-[11px] text-slate-400">Target &lt; 0.50 px</span>
+            </div>
+            <div id="error-bars-container" class="space-y-2"><div class="space-y-1">
+          <div class="flex justify-between text-[11px] font-mono">
+            <span class="text-slate-300">IMG_01 <span class="text-slate-500">(TRAIN)</span></span>
+            <span class="text-slate-200">0.60 px</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="h-full rounded-full bg-sky-400 transition-all duration-300" style="width: 37.49999999999999%"></div>
+          </div>
+        </div><div class="space-y-1">
+          <div class="flex justify-between text-[11px] font-mono">
+            <span class="text-slate-300">IMG_02 <span class="text-slate-500">(TRAIN)</span></span>
+            <span class="text-slate-200">0.65 px</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="h-full rounded-full bg-sky-400 transition-all duration-300" style="width: 40.62499999999999%"></div>
+          </div>
+        </div><div class="space-y-1">
+          <div class="flex justify-between text-[11px] font-mono">
+            <span class="text-slate-300">IMG_03 <span class="text-slate-500">(TRAIN)</span></span>
+            <span class="text-slate-200">0.63 px</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="h-full rounded-full bg-sky-400 transition-all duration-300" style="width: 39.375%"></div>
+          </div>
+        </div><div class="space-y-1">
+          <div class="flex justify-between text-[11px] font-mono">
+            <span class="text-slate-300">IMG_04 <span class="text-slate-500">(TEST)</span></span>
+            <span class="text-rose-400 font-bold">0.67 px</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="h-full rounded-full bg-rose-500 transition-all duration-300" style="width: 41.87499999999999%"></div>
+          </div>
+        </div><div class="space-y-1">
+          <div class="flex justify-between text-[11px] font-mono">
+            <span class="text-slate-300">IMG_05 <span class="text-slate-500">(TRAIN)</span></span>
+            <span class="text-rose-400 font-bold">1.48 px</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="h-full rounded-full bg-rose-500 transition-all duration-300" style="width: 92.5%"></div>
+          </div>
+        </div><div class="space-y-1">
+          <div class="flex justify-between text-[11px] font-mono">
+            <span class="text-slate-300">IMG_06 <span class="text-slate-500">(TEST)</span></span>
+            <span class="text-rose-400 font-bold">0.70 px</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="h-full rounded-full bg-rose-500 transition-all duration-300" style="width: 43.74999999999999%"></div>
+          </div>
+        </div></div>
+          </div>
+
+          <!-- Summary Metrics Comparison -->
+          <div class="grid grid-cols-2 gap-3 pt-2 border-t border-white/10">
+            <div class="bg-white/5 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Mean Training RMS</div>
+              <div id="summary-train-rms" class="text-lg font-mono font-bold text-sky-300 mt-0.5">0.84 px</div>
+            </div>
+            <div class="bg-white/5 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Held-Out Test RMS</div>
+              <div id="summary-test-rms" class="text-lg font-mono font-bold text-emerald-400 mt-0.5">0.68 px</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: INTEGRATED SUBJECT CONNECTIONS & MATERIALS CHECKLIST -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Integrated Subject Connections (7 Cols) -->
+      <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-md p-6 space-y-5">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-600 block mb-1">STEM Curriculum Integration</span>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Integrated Subject Connections</h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <!-- Science -->
+          <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 border-t-4 border-t-navy-900 flex flex-col justify-between">
+            <div>
+              <div class="w-9 h-9 rounded-xl bg-navy-900 text-white flex items-center justify-center mb-3">
+                <i class="fa-solid fa-eye"></i>
+              </div>
+              <h3 class="font-bold text-slate-900 text-base">Science</h3>
+              <p class="text-xs font-semibold text-sky-700 mt-0.5">Optics &amp; Image Formation</p>
+              <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+                Refraction through curved compound glass elements bends off-axis light rays differently than paraxial rays, causing wide-angle barrel or telephoto pincushion bending.
+              </p>
+            </div>
+            <div class="mt-3 pt-2 border-t border-slate-200 text-[11px] font-mono text-slate-500">
+              Thin Lens: 1/f = 1/dₒ + 1/dᵢ
+            </div>
+          </div>
+
+          <!-- Math -->
+          <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 border-t-4 border-t-sky-500 flex flex-col justify-between">
+            <div>
+              <div class="w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center mb-3">
+                <i class="fa-solid fa-square-root-variable"></i>
+              </div>
+              <h3 class="font-bold text-slate-900 text-base">Math</h3>
+              <p class="text-xs font-semibold text-sky-700 mt-0.5">Radial Distortion &amp; Reprojection</p>
+              <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+                Polynomial radial mapping models pixel displacement as a function of squared radius <mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="8" style="font-size: 124.1%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-msup><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D45F TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: 0.363em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c32"></mjx-c></mjx-mn></mjx-script></mjx-msup><mjx-mo class="mjx-n" space="4"><mjx-c class="mjx-c3D"></mjx-c></mjx-mo><mjx-msup space="4"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D465 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: 0.363em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c32"></mjx-c></mjx-mn></mjx-script></mjx-msup><mjx-mo class="mjx-n" space="3"><mjx-c class="mjx-c2B"></mjx-c></mjx-mo><mjx-msup space="3"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D466 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: 0.363em;"><mjx-mn class="mjx-n" size="s"><mjx-c class="mjx-c32"></mjx-c></mjx-mn></mjx-script></mjx-msup></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><msup><mi>r</mi><mn>2</mn></msup><mo>=</mo><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>y</mi><mn>2</mn></msup></math></mjx-assistive-mml></mjx-container> from the optical center <mjx-container class="MathJax CtxtMenu_Attached_0" jax="CHTML" tabindex="0" ctxtmenu_counter="9" style="font-size: 124.1%; position: relative;"><mjx-math class="MJX-TEX" aria-hidden="true"><mjx-mo class="mjx-n"><mjx-c class="mjx-c28"></mjx-c></mjx-mo><mjx-msub><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D450 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mi class="mjx-i" size="s"><mjx-c class="mjx-c1D465 TEX-I"></mjx-c></mjx-mi></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c2C"></mjx-c></mjx-mo><mjx-msub space="2"><mjx-mi class="mjx-i"><mjx-c class="mjx-c1D450 TEX-I"></mjx-c></mjx-mi><mjx-script style="vertical-align: -0.15em;"><mjx-mi class="mjx-i" size="s"><mjx-c class="mjx-c1D466 TEX-I"></mjx-c></mjx-mi></mjx-script></mjx-msub><mjx-mo class="mjx-n"><mjx-c class="mjx-c29"></mjx-c></mjx-mo></mjx-math><mjx-assistive-mml unselectable="on" display="inline"><math xmlns="http://www.w3.org/1998/Math/MathML"><mo stretchy="false">(</mo><msub><mi>c</mi><mi>x</mi></msub><mo>,</mo><msub><mi>c</mi><mi>y</mi></msub><mo stretchy="false">)</mo></math></mjx-assistive-mml></mjx-container>.
+              </p>
+            </div>
+            <div class="mt-3 pt-2 border-t border-slate-200 text-[11px] font-mono text-slate-700">
+              r' = r(1 + k₁r² + k₂r⁴)
+            </div>
+          </div>
+
+          <!-- ICT -->
+          <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 border-t-4 border-t-cyan-500 flex flex-col justify-between">
+            <div>
+              <div class="w-9 h-9 rounded-xl bg-cyan-600 text-white flex items-center justify-center mb-3">
+                <i class="fa-solid fa-microchip"></i>
+              </div>
+              <h3 class="font-bold text-slate-900 text-base">ICT</h3>
+              <p class="text-xs font-semibold text-sky-700 mt-0.5">Checkerboard &amp; Camera Models</p>
+              <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+                Sub-pixel corner detection (<code class="text-[11px] bg-slate-200 px-1 rounded">findChessboardCorners</code>) extracts 2D-3D correspondences to solve Zhang’s camera calibration algorithm.
+              </p>
+            </div>
+            <div class="mt-3 pt-2 border-t border-slate-200 text-[11px] font-mono text-slate-500">
+              cv2.calibrateCamera()
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Components & Materials Interactive Checklist (5 Cols) -->
+      <div class="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-md p-6 flex flex-col justify-between space-y-5">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-sky-600 block mb-1">Lab Preparation</span>
+              <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Components &amp; Materials</h2>
+            </div>
+            <span id="checklist-progress" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono text-xs font-semibold">
+              0 / 4 Ready
+            </span>
+          </div>
+
+          <!-- Technology & Software -->
+          <div class="space-y-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Technology &amp; Software</h3>
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+              <input type="checkbox" class="material-check w-4 h-4 accent-sky-600 rounded" onchange="updateChecklist()">
+              <div class="text-sm">
+                <span class="font-semibold text-slate-800 block">Laptop with Python &amp; OpenCV</span>
+                <span class="text-xs text-slate-500">Installed packages: <code class="font-mono text-[11px]">opencv-python</code>, <code class="font-mono text-[11px]">numpy</code></span>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+              <input type="checkbox" class="material-check w-4 h-4 accent-sky-600 rounded" onchange="updateChecklist()">
+              <div class="text-sm">
+                <span class="font-semibold text-slate-800 block">Phone or Webcam</span>
+                <span class="text-xs text-slate-500">With manual focus/zoom lock enabled</span>
+              </div>
+            </label>
+          </div>
+
+          <!-- Physical Materials -->
+          <div class="space-y-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Physical Materials</h3>
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+              <input type="checkbox" class="material-check w-4 h-4 accent-sky-600 rounded" onchange="updateChecklist()">
+              <div class="text-sm flex-1">
+                <span class="font-semibold text-slate-800 block">Flat Printed Checkerboard</span>
+                <span class="text-xs text-slate-500">Mounted rigidly on flat cardboard or acrylic</span>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+              <input type="checkbox" class="material-check w-4 h-4 accent-sky-600 rounded" onchange="updateChecklist()">
+              <div class="text-sm">
+                <span class="font-semibold text-slate-800 block">Ruler and Tape</span>
+                <span class="text-xs text-slate-500">Measure exact square width (e.g., 25.0 mm) &amp; secure target</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <button onclick="openCheckerboardModal()" class="w-full py-2.5 px-4 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-print text-sky-600"></i>
+          <span>Generate &amp; Print 9×6 Calibration Target</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- SECTION 4: COPY & PASTE AI PROMPT + READY-TO-RUN PYTHON OPENCV CODE -->
+    <section id="python-assistant" class="scroll-mt-6 bg-navy-950 text-white rounded-3xl border border-slate-800 shadow-2xl overflow-hidden">
+      <div class="p-6 sm:p-8 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-400 block mb-1">Student Coding Toolkit</span>
+          <h2 class="text-2xl sm:text-3xl font-bold text-white">AI Prompt &amp; OpenCV Calibration Script</h2>
+          <p class="text-slate-400 text-sm mt-1">
+            Copy the exact worksheet AI prompt or use the complete Python + OpenCV script directly on your local checkerboard photos.
+          </p>
+        </div>
+
+        <!-- Tab Switcher -->
+        <div class="inline-flex rounded-xl bg-white/10 p-1 self-start sm:self-auto">
+          <button id="tab-prompt-btn" onclick="switchCodeTab('prompt')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 text-navy-950 shadow transition">
+            <i class="fa-solid fa-sparkles mr-1.5"></i>Copy &amp; Paste AI Prompt
+          </button>
+          <button id="tab-python-btn" onclick="switchCodeTab('python')" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">
+            <i class="fa-brands fa-python mr-1.5"></i>Python OpenCV Script
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Exact AI Prompt from Worksheet -->
+      <div id="panel-prompt" class="p-6 sm:p-8 space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase tracking-wider text-sky-300">Official Worksheet Prompt</span>
+          <button onclick="copyTextFromElement('ai-prompt-text', 'AI Prompt copied to clipboard!')" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-navy-950 font-semibold text-xs transition shadow">
+            <i class="fa-regular fa-copy"></i> Copy Prompt
+          </button>
+        </div>
+        <div id="ai-prompt-text" class="p-5 rounded-2xl bg-navy-900 border border-sky-500/30 font-mono text-sm sm:text-base text-slate-100 leading-relaxed select-all">Write an OpenCV calibration notebook for local checkerboard photos. Separate fit and validation images. Detect corners, estimate lens parameters, visualize raw and corrected views, and report reprojection errors by image. Flag results that change sharply when one image is removed.</div>
+        <div class="flex flex-wrap gap-2 text-xs text-slate-400 pt-1">
+          <span class="px-2.5 py-1 rounded-md bg-white/5 border border-white/10"><i class="fa-solid fa-check text-emerald-400 mr-1"></i>Train/Val Split</span>
+          <span class="px-2.5 py-1 rounded-md bg-white/5 border border-white/10"><i class="fa-solid fa-check text-emerald-400 mr-1"></i>Sub-pixel Corner Detection</span>
+          <span class="px-2.5 py-1 rounded-md bg-white/5 border border-white/10"><i class="fa-solid fa-check text-emerald-400 mr-1"></i>Leave-One-Out Sensitivity Check</span>
+        </div>
+      </div>
+
+      <!-- Tab 2: Full Runnable Python OpenCV Code -->
+      <div id="panel-python" class="hidden p-6 sm:p-8 space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase tracking-wider text-emerald-300">calibrate_tabletop.py (Python 3 + OpenCV)</span>
+          <button onclick="copyTextFromElement('python-code-text', 'Python OpenCV code copied!')" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy-950 font-semibold text-xs transition shadow">
+            <i class="fa-regular fa-copy"></i> Copy Python Script
+          </button>
+        </div>
+        <pre id="python-code-text" class="p-5 rounded-2xl bg-navy-900 border border-white/10 font-mono text-xs text-slate-200 overflow-x-auto leading-relaxed max-h-96">import cv2
+import glob
+import numpy as np
+
+# 1. Define checkerboard inner corners (columns, rows) and physical square size (mm)
+PATTERN_SIZE = (9, 6)
+SQUARE_SIZE_MM = 25.0
+
+objp = np.zeros((PATTERN_SIZE[0] * PATTERN_SIZE[1], 3), np.float32)
+objp[:, :2] = np.mgrid[0:PATTERN_SIZE[0], 0:PATTERN_SIZE[1]].T.reshape(-1, 2) * SQUARE_SIZE_MM
+
+# 2. Load local checkerboard images and split into Fit (Train) vs Validation (Held-Out)
+all_images = sorted(glob.glob("checkerboard_*.jpg"))
+train_paths = all_images[:-2]   # Use all except last 2 for fitting
+val_paths = all_images[-2:]     # Hold out last 2 views for testing
+
+def detect_points(image_paths):
+    obj_pts, img_pts, valid_names, img_shape = [], [], [], None
+    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
+    for path in image_paths:
+        img = cv2.imread(path)
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        img_shape = gray.shape[::-1]
+        found, corners = cv2.findChessboardCorners(gray, PATTERN_SIZE, None)
+        if found:
+            refined = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
+            obj_pts.append(objp)
+            img_pts.append(refined)
+            valid_names.append(path)
+    return obj_pts, img_pts, valid_names, img_shape
+
+train_obj, train_img, train_names, img_size = detect_points(train_paths)
+val_obj, val_img, val_names, _ = detect_points(val_paths)
+
+# 3. Fit camera model ONLY on training views
+rms, K, dist, rvecs, tvecs = cv2.calibrateCamera(train_obj, train_img, img_size, None, None)
+print(f"Training RMS Reprojection Error: {rms:.4f} px")
+print("Camera Matrix K:\n", K)
+print("Distortion Coeffs [k1, k2, p1, p2, k3]:\n", dist.ravel())
+
+# 4. Evaluate per-image error &amp; Leave-One-Out sensitivity check
+def compute_errors(obj_list, img_list, K_mat, dist_vec):
+    errors = []
+    for obj, img in zip(obj_list, img_list):
+        ok, rvec, tvec = cv2.solvePnP(obj, img, K_mat, dist_vec)
+        proj, _ = cv2.projectPoints(obj, rvec, tvec, K_mat, dist_vec)
+        err = cv2.norm(img, proj, cv2.NORM_L2) / len(proj)
+        errors.append(err)
+    return errors
+
+val_errors = compute_errors(val_obj, val_img, K, dist)
+for name, err in zip(val_names, val_errors):
+    print(f"[HELD-OUT] {name}: {err:.4f} px")
+
+# Flag images whose removal sharply shifts focal length or RMS (&gt;15% change)
+for i in range(len(train_obj)):
+    sub_obj = train_obj[:i] + train_obj[i+1:]
+    sub_img = train_img[:i] + train_img[i+1:]
+    sub_rms, sub_K, _, _, _ = cv2.calibrateCamera(sub_obj, sub_img, img_size, None, None)
+    if abs(sub_rms - rms) / rms &gt; 0.15:
+        print(f"FLAGGED OUTLIER: Removing {train_names[i]} changed RMS from {rms:.3f} to {sub_rms:.3f} px!")
+
+# 5. Undistort a held-out image and save side-by-side comparison
+sample = cv2.imread(val_names[0])
+undistorted = cv2.undistort(sample, K, dist, None, K)
+cv2.imwrite("comparison_raw_vs_calibrated.jpg", np.hstack([sample, undistorted]))</pre>
+      </div>
+    </section>
+
+    <!-- SECTION 5: EXPANDABLE NGSS ALIGNMENT & PERFORMANCE EXPECTATIONS FOOTER -->
+    <footer class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <button onclick="toggleNgss()" class="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+        <div class="flex items-center gap-3">
+          <span class="w-2 h-8 rounded-full bg-navy-900"></span>
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-700 block">NGSS Alignment • Performance Expectations</span>
+            <span class="text-xs text-slate-500">Click to view High School Physical Science &amp; Engineering standards</span>
+          </div>
+        </div>
+        <i id="ngss-chevron" class="fa-solid fa-chevron-down text-slate-400 transition-transform duration-200"></i>
+      </button>
+
+      <div id="ngss-content" class="hidden px-6 pb-6 pt-2 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+          <span class="font-mono font-bold text-sky-700 block mb-1">HS-PS4-5</span>
+          <p class="text-slate-700 leading-relaxed">
+            Communicate technical information about how some technological devices use the principles of wave behavior and wave interactions with matter to transmit and capture information and energy.
+          </p>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+          <span class="font-mono font-bold text-sky-700 block mb-1">HS-ETS1-4</span>
+          <p class="text-slate-700 leading-relaxed">
+            Use a computer simulation to model the impact of proposed solutions to a complex real-world problem with numerous criteria and constraints on interactions within and between systems relevant to the problem.
+          </p>
+        </div>
+      </div>
+
+      <div class="bg-slate-100 px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 border-t border-slate-200">
+        <span><strong>Al Moktashef International Schools</strong> • Term 1. Science and ICT Integrated Projects</span>
+        <span class="font-mono">Project 03 • Tabletop Lens Distortion Calibrator</span>
+      </div>
+    </footer>
+  </main>
+
+  <!-- PRINTABLE CHECKERBOARD MODAL -->
+  <div id="checkerboard-modal" class="fixed inset-0 z-50 hidden bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-slate-900 text-base sm:text-lg">Printable 10×7 Squares (9×6 Inner Corners) Calibration Target</h3>
+          <p class="text-xs text-slate-500">Print at 100% scale (no fit-to-page) and mount onto a rigid flat surface.</p>
+        </div>
+        <button onclick="closeCheckerboardModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div id="printable-checkerboard-area" class="p-6 sm:p-8 bg-white flex flex-col items-center justify-center overflow-auto">
+        <div class="border-4 border-slate-900 p-4 bg-white shadow-sm">
+          <div id="modal-board-grid" class="grid grid-cols-10 w-[280px] sm:w-[460px] aspect-[10/7] border border-slate-900"><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div><div class="bg-black"></div><div class="bg-white"></div></div>
+          <div class="mt-3 flex items-center justify-between text-[11px] font-mono text-slate-700">
+            <span>PATTERN: 9 × 6 INNER CORNERS</span>
+            <span>MEASURE SQUARE EDGE WITH RULER (mm)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-3">
+        <button onclick="closeCheckerboardModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold text-xs sm:text-sm transition">
+          Close
+        </button>
+        <button onclick="window.print()" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs sm:text-sm shadow transition flex items-center gap-2">
+          <i class="fa-solid fa-print"></i> Print Target Now
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APPLICATION LOGIC -->
+  <script>
+    // =========================================================================
+    // 1. STATE MANAGEMENT FOR OPTICAL SIMULATOR & EXPERIMENT LAB
+    // =========================================================================
+    const simState = {
+      k1: -0.34,
+      k2: 0.08,
+      focal: 820,
+      pose: 'tabletop',      // 'tabletop' | 'front' | 'left' | 'steep'
+      viewMode: 'split',     // 'split' | 'raw' | 'calibrated'
+      splitRatio: 0.52,      // 0.0 to 1.0 divider position
+      isDraggingSplit: false,
+      uploadedImage: null,
+      calibrationProgress: 1.0, // 1.0 = calibrated side is fully corrected
+      animatingCal: false
+    };
+
+    // Dataset captures for Section 2 (Training vs Held-Out Validation)
+    const initialCaptures = [
+      { id: 'IMG_01', title: 'Center Tabletop', angle: 'Pitch 35°, Yaw 0°', role: 'train', baseErr: 0.24, isOutlier: false },
+      { id: 'IMG_02', title: 'Left Oblique', angle: 'Pitch 30°, Yaw -28°', role: 'train', baseErr: 0.29, isOutlier: false },
+      { id: 'IMG_03', title: 'Right Oblique', angle: 'Pitch 32°, Yaw +26°', role: 'train', baseErr: 0.27, isOutlier: false },
+      { id: 'IMG_04', title: 'Close Foreground', angle: 'Pitch 22°, Roll 12°', role: 'test', baseErr: 0.31, isOutlier: false },
+      { id: 'IMG_05', title: 'Steep Glare / Blur', angle: 'Pitch 58°, Yaw -41°', role: 'train', baseErr: 1.48, isOutlier: true },
+      { id: 'IMG_06', title: 'Elevated Overview', angle: 'Pitch 44°, Yaw +15°', role: 'test', baseErr: 0.34, isOutlier: false }
+    ];
+
+    let captures = JSON.parse(JSON.stringify(initialCaptures));
+
+    // =========================================================================
+    // 2. TOAST NOTIFICATION HELPER (NO alert())
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-navy-900 text-white border-sky-500/40',
+        success: 'bg-emerald-900 text-emerald-50 border-emerald-400/40',
+        warning: 'bg-amber-900 text-amber-50 border-amber-400/40'
+      };
+      const icons = {
+        info: 'fa-circle-info text-sky-400',
+        success: 'fa-circle-check text-emerald-400',
+        warning: 'fa-triangle-exclamation text-amber-400'
+      };
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // 3. INTERACTIVE CANVAS OPTICAL DISTORTION ENGINE
+    // =========================================================================
+    const canvas = document.getElementById('distortion-canvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const wrapper = document.getElementById('canvas-wrapper');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = wrapper.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderSimulator();
+    }
+
+    // Project 3D checkerboard corner (X, Y, 0) into normalized camera plane (x, y)
+    function project3DPoint(u, v, pose) {
+      // u in [-1, 1], v in [-1, 1] across checkerboard
+      let x3 = u * 1.15;
+      let y3 = v * 0.82;
+      let z3 = 0;
+
+      let pitch = 0, yaw = 0, roll = 0, distZ = 2.55;
+      if (pose === 'tabletop') {
+        pitch = -0.62;
+        yaw = 0.22;
+        roll = -0.06;
+        distZ = 2.45;
+      } else if (pose === 'front') {
+        pitch = 0.0;
+        yaw = 0.0;
+        roll = 0.0;
+        distZ = 2.25;
+      } else if (pose === 'left') {
+        pitch = -0.25;
+        yaw = -0.52;
+        roll = 0.08;
+        distZ = 2.45;
+      } else if (pose === 'steep') {
+        pitch = -0.85;
+        yaw = -0.18;
+        roll = 0.04;
+        distZ = 2.50;
+      }
+
+      // Apply Roll (Z)
+      let rx = x3 * Math.cos(roll) - y3 * Math.sin(roll);
+      let ry = x3 * Math.sin(roll) + y3 * Math.cos(roll);
+      let rz = z3;
+
+      // Apply Pitch (X)
+      let py = ry * Math.cos(pitch) - rz * Math.sin(pitch);
+      let pz = ry * Math.sin(pitch) + rz * Math.cos(pitch);
+      ry = py; rz = pz;
+
+      // Apply Yaw (Y)
+      let yx = rx * Math.cos(yaw) + rz * Math.sin(yaw);
+      let yz = -rx * Math.sin(yaw) + rz * Math.cos(yaw);
+      rx = yx; rz = yz + distZ;
+
+      return { x: rx / rz, y: ry / rz };
+    }
+
+    // Apply radial polynomial distortion: r_d = r * (1 + k1 * r^2 + k2 * r^4)
+    function applyRadialDistortion(nx, ny, k1, k2) {
+      const r2 = nx * nx + ny * ny;
+      const r4 = r2 * r2;
+      const factor = 1 + k1 * r2 + k2 * r4;
+      return {
+        x: nx * factor,
+        y: ny * factor
+      };
+    }
+
+    // Convert normalized camera coordinates to canvas pixel coordinates
+    function normToPixel(nx, ny, width, height, focal) {
+      const scale = (focal / 820) * Math.min(width, height) * 0.85;
+      return {
+        px: width * 0.5 + nx * scale,
+        py: height * 0.52 + ny * scale
+      };
+    }
+
+    // Draw either the 3D checkerboard or user's uploaded image with given distortion (k1, k2)
+    function drawOpticalScene(width, height, k1, k2, isCalibratedPass) {
+      // Background tabletop studio gradient
+      const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.45, 30, width * 0.5, height * 0.5, width * 0.75);
+      bgGrad.addColorStop(0, isCalibratedPass ? '#0f2942' : '#131c31');
+      bgGrad.addColorStop(1, '#040b16');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle optical reticle crosshair at principal point (cx, cy)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(width * 0.5, 0);
+      ctx.lineTo(width * 0.5, height);
+      ctx.moveTo(0, height * 0.52);
+      ctx.lineTo(width, height * 0.52);
+      ctx.stroke();
+      ctx.restore();
+
+      // If user uploaded a custom photo, warp it on a mesh grid
+      if (simState.uploadedImage) {
+        drawWarpedUploadedPhoto(width, height, k1, k2);
+        return;
+      }
+
+      // Draw 10x7 checkerboard squares (9x6 internal corners)
+      const cols = 10;
+      const rows = 7;
+      const subSteps = 4; // Subdivide each square edge so radial curvature renders smoothly
+
+      // White paper margin border around the checkerboard
+      drawCheckerboardPaperBacking(width, height, k1, k2);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const isDark = (r + c) % 2 === 0;
+          ctx.fillStyle = isDark ? '#0f172a' : '#f8fafc';
+
+          const u0 = -1 + (2 * c) / cols;
+          const u1 = -1 + (2 * (c + 1)) / cols;
+          const v0 = -1 + (2 * r) / rows;
+          const v1 = -1 + (2 * (r + 1)) / rows;
+
+          ctx.beginPath();
+          // Top edge
+          for (let s = 0; s <= subSteps; s++) {
+            const u = u0 + ((u1 - u0) * s) / subSteps;
+            const p = mapBoardPoint(u, v0, width, height, k1, k2);
+            if (s === 0) ctx.moveTo(p.px, p.py);
+            else ctx.lineTo(p.px, p.py);
+          }
+          // Right edge
+          for (let s = 1; s <= subSteps; s++) {
+            const v = v0 + ((v1 - v0) * s) / subSteps;
+            const p = mapBoardPoint(u1, v, width, height, k1, k2);
+            ctx.lineTo(p.px, p.py);
+          }
+          // Bottom edge
+          for (let s = 1; s <= subSteps; s++) {
+            const u = u1 - ((u1 - u0) * s) / subSteps;
+            const p = mapBoardPoint(u, v1, width, height, k1, k2);
+            ctx.lineTo(p.px, p.py);
+          }
+          // Left edge
+          for (let s = 1; s < subSteps; s++) {
+            const v = v1 - ((v1 - v0) * s) / subSteps;
+            const p = mapBoardPoint(u0, v, width, height, k1, k2);
+            ctx.lineTo(p.px, p.py);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Optional: Ideal straight reference lines connecting outermost corners
+      if (document.getElementById('toggle-reflines').checked) {
+        ctx.save();
+        ctx.strokeStyle = isCalibratedPass ? 'rgba(52, 211, 153, 0.7)' : 'rgba(251, 113, 133, 0.75)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+
+        for (let r = 1; r < rows; r++) {
+          const v = -1 + (2 * r) / rows;
+          const pStart = mapBoardPoint(-1, v, width, height, k1, k2);
+          const pEnd = mapBoardPoint(1, v, width, height, k1, k2);
+          ctx.beginPath();
+          ctx.moveTo(pStart.px, pStart.py);
+          ctx.lineTo(pEnd.px, pEnd.py);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Optional: Sub-pixel detected internal corners (9x6 = 54 points)
+      if (document.getElementById('toggle-corners').checked) {
+        for (let r = 1; r < rows; r++) {
+          for (let c = 1; c < cols; c++) {
+            const u = -1 + (2 * c) / cols;
+            const v = -1 + (2 * r) / rows;
+            const p = mapBoardPoint(u, v, width, height, k1, k2);
+
+            ctx.beginPath();
+            ctx.arc(p.px, p.py, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = isCalibratedPass ? '#10b981' : '#38bdf8';
+            ctx.fill();
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = '#040b16';
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    function drawCheckerboardPaperBacking(width, height, k1, k2) {
+      const padU = 1.12;
+      const padV = 1.14;
+      const steps = 16;
+      ctx.save();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 12;
+
+      ctx.beginPath();
+      for (let s = 0; s <= steps; s++) {
+        const u = -padU + (2 * padU * s) / steps;
+        const p = mapBoardPoint(u, -padV, width, height, k1, k2);
+        if (s === 0) ctx.moveTo(p.px, p.py);
+        else ctx.lineTo(p.px, p.py);
+      }
+      for (let s = 1; s <= steps; s++) {
+        const v = -padV + (2 * padV * s) / steps;
+        const p = mapBoardPoint(padU, v, width, height, k1, k2);
+        ctx.lineTo(p.px, p.py);
+      }
+      for (let s = 1; s <= steps; s++) {
+        const u = padU - (2 * padU * s) / steps;
+        const p = mapBoardPoint(u, padV, width, height, k1, k2);
+        ctx.lineTo(p.px, p.py);
+      }
+      for (let s = 1; s < steps; s++) {
+        const v = padV - (2 * padV * s) / steps;
+        const p = mapBoardPoint(-padU, v, width, height, k1, k2);
+        ctx.lineTo(p.px, p.py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function mapBoardPoint(u, v, width, height, k1, k2) {
+      const proj = project3DPoint(u, v, simState.pose);
+      const dist = applyRadialDistortion(proj.x, proj.y, k1, k2);
+      return normToPixel(dist.x, dist.y, width, height, simState.focal);
+    }
+
+    // Mesh-based radial warping for user uploaded images
+    function drawWarpedUploadedPhoto(width, height, k1, k2) {
+      const img = simState.uploadedImage;
+      const imgAspect = img.width / img.height;
+      const canvasAspect = width / height;
+      let drawW, drawH;
+      if (imgAspect > canvasAspect) {
+        drawW = width * 0.86;
+        drawH = drawW / imgAspect;
+      } else {
+        drawH = height * 0.86;
+        drawW = drawH * imgAspect;
+      }
+      const ox = (width - drawW) * 0.5;
+      const oy = (height - drawH) * 0.5;
+
+      const grid = 14;
+      for (let gy = 0; gy < grid; gy++) {
+        for (let gx = 0; gx < grid; gx++) {
+          const u0 = gx / grid, v0 = gy / grid;
+          const u1 = (gx + 1) / grid, v1 = (gy + 1) / grid;
+
+          const p00 = warpPhotoVertex(u0, v0, ox, oy, drawW, drawH, width, height, k1, k2);
+          const p10 = warpPhotoVertex(u1, v0, ox, oy, drawW, drawH, width, height, k1, k2);
+          const p01 = warpPhotoVertex(u0, v1, ox, oy, drawW, drawH, width, height, k1, k2);
+          const p11 = warpPhotoVertex(u1, v1, ox, oy, drawW, drawH, width, height, k1, k2);
+
+          drawTexturedTriangle(img,
+            u0 * img.width, v0 * img.height,
+            u1 * img.width, v0 * img.height,
+            u0 * img.width, v1 * img.height,
+            p00.x, p00.y, p10.x, p10.y, p01.x, p01.y
+          );
+          drawTexturedTriangle(img,
+            u1 * img.width, v0 * img.height,
+            u1 * img.width, v1 * img.height,
+            u0 * img.width, v1 * img.height,
+            p10.x, p10.y, p11.x, p11.y, p01.x, p01.y
+          );
+        }
+      }
+    }
+
+    function warpPhotoVertex(u, v, ox, oy, drawW, drawH, width, height, k1, k2) {
+      const x = ox + u * drawW;
+      const y = oy + v * drawH;
+      const nx = (x - width * 0.5) / (Math.min(width, height) * 0.5);
+      const ny = (y - height * 0.5) / (Math.min(width, height) * 0.5);
+      const d = applyRadialDistortion(nx, ny, k1 * 0.65, k2 * 0.65);
+      return {
+        x: width * 0.5 + d.x * (Math.min(width, height) * 0.5),
+        y: height * 0.5 + d.y * (Math.min(width, height) * 0.5)
+      };
+    }
+
+    function drawTexturedTriangle(img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(dx0, dy0);
+      ctx.lineTo(dx1, dy1);
+      ctx.lineTo(dx2, dy2);
+      ctx.closePath();
+      ctx.clip();
+
+      const denom = (sx0 - sx2) * (sy1 - sy2) - (sx1 - sx2) * (sy0 - sy2);
+      if (Math.abs(denom) > 1e-5) {
+        const m11 = ((dx0 - dx2) * (sy1 - sy2) - (dx1 - dx2) * (sy0 - sy2)) / denom;
+        const m12 = ((dx1 - dx2) * (sx0 - sx2) - (dx0 - dx2) * (sx1 - sx2)) / denom;
+        const m21 = ((dy0 - dy2) * (sy1 - sy2) - (dy1 - dy2) * (sy0 - sy2)) / denom;
+        const m22 = ((dy1 - dy2) * (sx0 - sx2) - (dy0 - dy2) * (sx1 - sx2)) / denom;
+        const dx = dx2 - m11 * sx2 - m12 * sy2;
+        const dy = dy2 - m21 * sx2 - m22 * sy2;
+        ctx.transform(m11, m21, m12, m22, dx, dy);
+        ctx.drawImage(img, 0, 0);
+      }
+      ctx.restore();
+    }
+
+    function renderSimulator() {
+      const rect = document.getElementById('canvas-wrapper').getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+      if (width <= 0 || height <= 0) return;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Residual distortion on calibrated side (near 0 when calibrated)
+      const resK1 = simState.k1 * (1 - simState.calibrationProgress);
+      const resK2 = simState.k2 * (1 - simState.calibrationProgress);
+
+      if (simState.viewMode === 'raw') {
+        drawOpticalScene(width, height, simState.k1, simState.k2, false);
+      } else if (simState.viewMode === 'calibrated') {
+        drawOpticalScene(width, height, resK1, resK2, true);
+      } else {
+        // Split-screen mode
+        const splitX = width * simState.splitRatio;
+
+        // Left: Raw Distorted
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, splitX, height);
+        ctx.clip();
+        drawOpticalScene(width, height, simState.k1, simState.k2, false);
+        ctx.restore();
+
+        // Right: Calibrated Undistorted
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(splitX, 0, width - splitX, height);
+        ctx.clip();
+        drawOpticalScene(width, height, resK1, resK2, true);
+        ctx.restore();
+
+        // Draw crisp split divider line & handle
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(splitX, 0);
+        ctx.lineTo(splitX, height);
+        ctx.stroke();
+
+        // Handle circle
+        const midY = height * 0.5;
+        ctx.fillStyle = '#0ea5e9';
+        ctx.beginPath();
+        ctx.arc(splitX, midY, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        // Left/Right arrows inside handle
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('◀ ▶', splitX, midY);
+        ctx.restore();
+      }
+
+      updateTelemetryReadout();
+    }
+
+    function updateTelemetryReadout() {
+      const mag = Math.abs(simState.k1) * 1.15 + Math.abs(simState.k2) * 0.6;
+      const rawStraightness = Math.max(42, 100 - mag * 68);
+      const calStraightness = Math.min(99.9, rawStraightness + (100 - rawStraightness) * simState.calibrationProgress * 0.99);
+
+      const rawError = 0.22 + mag * 12.4;
+      const calError = Math.max(0.18, rawError * (1 - simState.calibrationProgress * 0.95));
+
+      document.getElementById('metric-straightness').textContent = `${rawStraightness.toFixed(1)}%`;
+      document.getElementById('metric-straightness-cal').textContent = `→ ${calStraightness.toFixed(1)}%`;
+
+      document.getElementById('metric-error').textContent = `${rawError.toFixed(2)} px`;
+      document.getElementById('metric-error-cal').textContent = `→ ${calError.toFixed(2)} px`;
+
+      const typeEl = document.getElementById('metric-type');
+      if (Math.abs(simState.k1) < 0.03 && Math.abs(simState.k2) < 0.03) {
+        typeEl.textContent = 'Rectilinear (Ideal)';
+        typeEl.className = 'text-sm sm:text-base font-semibold text-emerald-400 mt-1 truncate';
+      } else if (simState.k1 < 0) {
+        typeEl.textContent = 'Barrel (k₁ < 0)';
+        typeEl.className = 'text-sm sm:text-base font-semibold text-amber-300 mt-1 truncate';
+      } else {
+        typeEl.textContent = 'Pincushion (k₁ > 0)';
+        typeEl.className = 'text-sm sm:text-base font-semibold text-sky-300 mt-1 truncate';
+      }
+    }
+
+    // Slider & Pose Controls
+    function updateOpticalFromSliders() {
+      simState.k1 = parseFloat(document.getElementById('slider-k1').value);
+      simState.k2 = parseFloat(document.getElementById('slider-k2').value);
+      simState.focal = parseInt(document.getElementById('slider-focal').value, 10);
+
+      document.getElementById('val-k1').textContent = (simState.k1 >= 0 ? '+' : '') + simState.k1.toFixed(2);
+      document.getElementById('val-k2').textContent = (simState.k2 >= 0 ? '+' : '') + simState.k2.toFixed(2);
+      document.getElementById('val-focal').textContent = `${simState.focal} px`;
+
+      renderSimulator();
+    }
+
+    function resetOpticalParams() {
+      document.getElementById('slider-k1').value = -0.34;
+      document.getElementById('slider-k2').value = 0.08;
+      document.getElementById('slider-focal').value = 820;
+      simState.calibrationProgress = 1.0;
+      updateOpticalFromSliders();
+      showToast('Optical parameters reset to wide-angle tabletop lens.', 'info');
+    }
+
+    function setPose(poseName) {
+      simState.pose = poseName;
+      document.querySelectorAll('.pose-btn').forEach(btn => {
+        btn.className = 'pose-btn px-2.5 py-1 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 transition';
+      });
+      const activeBtn = document.getElementById(`pose-${poseName}`);
+      if (activeBtn) {
+        activeBtn.className = 'pose-btn px-2.5 py-1 rounded-lg bg-sky-500 text-navy-950 font-semibold transition';
+      }
+      renderSimulator();
+    }
+
+    function setViewMode(mode) {
+      simState.viewMode = mode;
+      ['split', 'raw', 'calibrated'].forEach(m => {
+        const btn = document.getElementById(`btn-mode-${m}`);
+        btn.className = m === mode
+          ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-navy-900 shadow-sm transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+      });
+
+      document.getElementById('label-raw').style.display = (mode === 'split' || mode === 'raw') ? 'block' : 'none';
+      document.getElementById('label-cal').style.display = (mode === 'split' || mode === 'calibrated') ? 'block' : 'none';
+      document.getElementById('split-hint').style.display = mode === 'split' ? 'flex' : 'none';
+
+      renderSimulator();
+    }
+
+    function runAutoCalibration() {
+      if (simState.animatingCal) return;
+      simState.animatingCal = true;
+      simState.calibrationProgress = 0.0;
+      setViewMode('split');
+
+      const btn = document.getElementById('btn-auto-calibrate');
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Fitting Camera Matrix...</span>';
+
+      const startTime = performance.now();
+      const duration = 1100;
+
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        // Smooth ease-out cubic
+        simState.calibrationProgress = 1 - Math.pow(1 - t, 3);
+        renderSimulator();
+
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else {
+          simState.animatingCal = false;
+          btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-sky-300"></i><span>Auto-Calibrate Model</span>';
+          showToast(`Calibration converged! Estimated k₁=${simState.k1.toFixed(2)}, k₂=${simState.k2.toFixed(2)}`, 'success');
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    // Handle User Uploaded Photo
+    function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          simState.uploadedImage = img;
+          document.getElementById('btn-clear-upload').classList.remove('hidden');
+          renderSimulator();
+          showToast('Custom photo loaded! Adjust k₁/k₂ sliders to test distortion correction.', 'success');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearUploadedImage() {
+      simState.uploadedImage = null;
+      document.getElementById('photo-upload').value = '';
+      document.getElementById('btn-clear-upload').classList.add('hidden');
+      renderSimulator();
+      showToast('Returned to 3D interactive checkerboard target.', 'info');
+    }
+
+    // Pointer / Touch Dragging for Split-Screen Divider
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+    function updateSplitFromEvent(clientX) {
+      const rect = canvasWrapper.getBoundingClientRect();
+      const ratio = (clientX - rect.left) / rect.width;
+      simState.splitRatio = Math.max(0.06, Math.min(0.94, ratio));
+      renderSimulator();
+    }
+
+    canvasWrapper.addEventListener('mousedown', (e) => {
+      if (simState.viewMode !== 'split') return;
+      simState.isDraggingSplit = true;
+      updateSplitFromEvent(e.clientX);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (simState.isDraggingSplit) updateSplitFromEvent(e.clientX);
+    });
+    window.addEventListener('mouseup', () => {
+      simState.isDraggingSplit = false;
+    });
+
+    canvasWrapper.addEventListener('touchstart', (e) => {
+      if (simState.viewMode !== 'split') return;
+      simState.isDraggingSplit = true;
+      if (e.touches.length > 0) updateSplitFromEvent(e.touches[0].clientX);
+    }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+      if (simState.isDraggingSplit && e.touches.length > 0) {
+        updateSplitFromEvent(e.touches[0].clientX);
+      }
+    }, { passive: true });
+    window.addEventListener('touchend', () => {
+      simState.isDraggingSplit = false;
+    });
+
+    // =========================================================================
+    // 4. SECTION 2: TRAINING VS. HELD-OUT VALIDATION EXPERIMENT LOGIC
+    // =========================================================================
+    function cycleCaptureRole(index) {
+      const order = ['train', 'test', 'removed'];
+      const current = captures[index].role;
+      const next = order[(order.indexOf(current) + 1) % order.length];
+
+      // Ensure at least 2 training images remain
+      if (current === 'train') {
+        const trainCount = captures.filter(c => c.role === 'train').length;
+        if (trainCount <= 2) {
+          showToast('At least 2 Training views are required to solve camera intrinsics.', 'warning');
+          return;
+        }
+      }
+      captures[index].role = next;
+      renderDatasetExperiment();
+    }
+
+    function resetDatasetExperiment() {
+      captures = JSON.parse(JSON.stringify(initialCaptures));
+      renderDatasetExperiment();
+      showToast('Dataset reset to default 4 Training / 2 Held-Out Test views.', 'info');
+    }
+
+    function renderDatasetExperiment() {
+      const grid = document.getElementById('dataset-grid');
+      grid.innerHTML = '';
+
+      const trainItems = captures.filter(c => c.role === 'train');
+      const testItems = captures.filter(c => c.role === 'test');
+      const hasOutlierInTrain = trainItems.some(c => c.isOutlier);
+
+      // Model degradation penalty if noisy/blurry outlier is included in training
+      const outlierPenalty = hasOutlierInTrain ? 0.36 : 0.0;
+
+      // Render 6 capture cards
+      captures.forEach((cap, idx) => {
+        const roleConfig = {
+          train: {
+            badge: 'Training Set',
+            badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+            cardBorder: cap.isOutlier ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-white',
+            icon: 'fa-graduation-cap text-sky-600'
+          },
+          test: {
+            badge: 'Held-Out Test',
+            badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+            cardBorder: 'border-emerald-200 bg-emerald-50/20',
+            icon: 'fa-vial text-emerald-600'
+          },
+          removed: {
+            badge: 'Removed / Excluded',
+            badgeClass: 'bg-slate-200 text-slate-600 border-slate-300',
+            cardBorder: 'border-slate-200 bg-slate-100/70 opacity-65',
+            icon: 'fa-ban text-slate-500'
+          }
+        }[cap.role];
+
+        const card = document.createElement('div');
+        card.className = `p-3.5 rounded-2xl border ${roleConfig.cardBorder} transition cursor-pointer hover:shadow-md flex items-center justify-between gap-3`;
+        card.onclick = () => cycleCaptureRole(idx);
+
+        card.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0 font-mono text-[10px]">
+              <i class="fa-solid fa-chess-board text-sky-400 text-xs mb-0.5"></i>
+              <span>${cap.id.split('_')[1]}</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">${cap.title}</span>
+                ${cap.isOutlier ? '<span class="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 text-[10px] font-bold">Outlier</span>' : ''}
+              </div>
+              <span class="text-[11px] text-slate-500 block truncate">${cap.angle}</span>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold shrink-0 ${roleConfig.badgeClass}">
+            ${roleConfig.badge}
+          </span>
+        `;
+        grid.appendChild(card);
+      });
+
+      // Update Sensitivity Alert Banner
+      const banner = document.getElementById('sensitivity-banner');
+      const bannerText = document.getElementById('sensitivity-text');
+      if (hasOutlierInTrain) {
+        banner.className = 'px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2.5 max-w-md';
+        bannerText.innerHTML = `<strong>Outlier Flag Active:</strong> Capture <strong>IMG_05 (Steep Glare)</strong> in Training inflates held-out error by <span class="font-mono font-bold text-rose-600">+0.36 px</span>. Click IMG_05 to exclude it!`;
+      } else {
+        banner.className = 'px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs flex items-center gap-2.5 max-w-md';
+        bannerText.innerHTML = `<strong>Clean Calibration Model:</strong> Outlier IMG_05 excluded! Held-out validation reprojection error dropped sharply to <span class="font-mono font-bold text-emerald-700">&lt;0.35 px</span>.`;
+      }
+
+      // Update Matrix Readouts
+      document.getElementById('train-count-badge').textContent = `${trainItems.length} Train / ${testItems.length} Test`;
+      document.getElementById('mat-fx').textContent = hasOutlierInTrain ? '841.9' : '820.4';
+      document.getElementById('mat-fy').textContent = hasOutlierInTrain ? '843.2' : '820.8';
+      document.getElementById('fitted-dist-coeffs').textContent = hasOutlierInTrain ? '[-0.389, +0.142]' : '[-0.341, +0.081]';
+
+      // Render Reprojection Error Bars
+      const barsContainer = document.getElementById('error-bars-container');
+      barsContainer.innerHTML = '';
+
+      let trainSum = 0, trainCount = 0;
+      let testSum = 0, testCount = 0;
+
+      captures.forEach(cap => {
+        if (cap.role === 'removed') return;
+        const effectiveErr = cap.isOutlier ? cap.baseErr : (cap.baseErr + outlierPenalty);
+        if (cap.role === 'train') { trainSum += effectiveErr; trainCount++; }
+        if (cap.role === 'test') { testSum += effectiveErr; testCount++; }
+
+        const pct = Math.min(100, (effectiveErr / 1.6) * 100);
+        const barColor = effectiveErr > 0.65 ? 'bg-rose-500' : (cap.role === 'test' ? 'bg-emerald-400' : 'bg-sky-400');
+
+        const row = document.createElement('div');
+        row.className = 'space-y-1';
+        row.innerHTML = `
+          <div class="flex justify-between text-[11px] font-mono">
+            <span class="text-slate-300">${cap.id} <span class="text-slate-500">(${cap.role.toUpperCase()})</span></span>
+            <span class="${effectiveErr > 0.65 ? 'text-rose-400 font-bold' : 'text-slate-200'}">${effectiveErr.toFixed(2)} px</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="h-full rounded-full ${barColor} transition-all duration-300" style="width: ${pct}%"></div>
+          </div>
+        `;
+        barsContainer.appendChild(row);
+      });
+
+      const meanTrain = trainCount ? (trainSum / trainCount) : 0;
+      const meanTest = testCount ? (testSum / testCount) : 0;
+      document.getElementById('summary-train-rms').textContent = `${meanTrain.toFixed(2)} px`;
+      document.getElementById('summary-test-rms').textContent = testCount ? `${meanTest.toFixed(2)} px` : 'N/A';
+    }
+
+    // =========================================================================
+    // 5. CHECKLIST, CODE TABS, NGSS ACCORDION & PRINTABLE CHECKERBOARD MODAL
+    // =========================================================================
+    function updateChecklist() {
+      const checks = document.querySelectorAll('.material-check');
+      const checkedCount = Array.from(checks).filter(c => c.checked).length;
+      const badge = document.getElementById('checklist-progress');
+      badge.textContent = `${checkedCount} / ${checks.length} Ready`;
+      badge.className = checkedCount === checks.length
+        ? 'px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-mono text-xs font-semibold'
+        : 'px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono text-xs font-semibold';
+    }
+
+    function switchCodeTab(tab) {
+      const promptPanel = document.getElementById('panel-prompt');
+      const pythonPanel = document.getElementById('panel-python');
+      const promptBtn = document.getElementById('tab-prompt-btn');
+      const pythonBtn = document.getElementById('tab-python-btn');
+
+      if (tab === 'prompt') {
+        promptPanel.classList.remove('hidden');
+        pythonPanel.classList.add('hidden');
+        promptBtn.className = 'px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 text-navy-950 shadow transition';
+        pythonBtn.className = 'px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+      } else {
+        promptPanel.classList.add('hidden');
+        pythonPanel.classList.remove('hidden');
+        pythonBtn.className = 'px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 text-navy-950 shadow transition';
+        promptBtn.className = 'px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+      }
+    }
+
+    function copyTextFromElement(elementId, successMessage) {
+      const text = document.getElementById(elementId).innerText;
+      const tempArea = document.createElement('textarea');
+      tempArea.value = text;
+      tempArea.style.position = 'fixed';
+      tempArea.style.left = '-9999px';
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMessage, 'success');
+      } catch (err) {
+        showToast('Unable to copy automatically. Please select and copy manually.', 'warning');
+      }
+      document.body.removeChild(tempArea);
+    }
+
+    function toggleNgss() {
+      const content = document.getElementById('ngss-content');
+      const chevron = document.getElementById('ngss-chevron');
+      content.classList.toggle('hidden');
+      chevron.classList.toggle('rotate-180');
+    }
+
+    function buildPrintableCheckerboard() {
+      const grid = document.getElementById('modal-board-grid');
+      grid.innerHTML = '';
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 10; c++) {
+          const cell = document.createElement('div');
+          cell.className = (r + c) % 2 === 0 ? 'bg-black' : 'bg-white';
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    function openCheckerboardModal() {
+      document.getElementById('checkerboard-modal').classList.remove('hidden');
+    }
+
+    function closeCheckerboardModal() {
+      document.getElementById('checkerboard-modal').classList.add('hidden');
+    }
+
+    // Download the entire self-contained website as index.html
+    function downloadSiteHtml() {
+      try {
+        const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'index.html';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast('Saved index.html! Check your Downloads folder to upload it to GitHub.', 'success');
+      } catch (err) {
+        showToast('Could not trigger download automatically. Use the editor export button.', 'warning');
+      }
+    }
+
+    // Initialize Application on Load
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = function () {
+      buildPrintableCheckerboard();
+      renderDatasetExperiment();
+      resizeCanvas();
+    };
+  </script>
+
+
+      <script>
+        (function() {
+          // The root element's background fills the whole page. As in CSS,
+          // the body's background is used when the root element has none.
+          function getPageBackgroundColor() {
+            var docStyle = window.getComputedStyle(document.documentElement);
+            var color = docStyle.backgroundColor;
+            if ((color === 'rgba(0, 0, 0, 0)' || color === 'transparent') &&
+                docStyle.backgroundImage === 'none' && document.body) {
+              color = window.getComputedStyle(document.body).backgroundColor;
+            }
+            return color || '';
+          }
+
+          var lastReportedColor = '';
+          function reportBackgroundColor() {
+            try {
+              var color = getPageBackgroundColor();
+              if (color === lastReportedColor) return;
+              lastReportedColor = color;
+              window.parent.postMessage({
+                type: 'ATARI_CODE_EMBED_BACKGROUND_COLOR',
+                backgroundColor: color
+              }, '*');
+            } catch (e) {}
+          }
+
+          // The page background usually changes through an attribute on html
+          // or body (for example a theme class), a style sheet in head, or the
+          // system color scheme.
+          if (typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(reportBackgroundColor);
+            observer.observe(document.documentElement, {attributes: true});
+            if (document.body) {
+              observer.observe(document.body, {attributes: true});
+            }
+            if (document.head) {
+              observer.observe(document.head, {
+                attributes: true,
+                childList: true,
+                subtree: true,
+                characterData: true
+              });
+            }
+          }
+          var colorSchemeQuery =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+          if (colorSchemeQuery && colorSchemeQuery.addEventListener) {
+            colorSchemeQuery.addEventListener('change', reportBackgroundColor);
+          }
+          window.addEventListener('load', reportBackgroundColor);
+          window.addEventListener('transitionend', reportBackgroundColor);
+          window.addEventListener('animationend', reportBackgroundColor);
+          reportBackgroundColor();
+        })();
+      </script>
+    </body></html>
